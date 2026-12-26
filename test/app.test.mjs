@@ -60,6 +60,36 @@ test('Schieber lässt sich für alle Völker eines Standorts zusammen eintragen'
   await p.context().close();
 });
 
+test('Speichern bleibt über der Bildschirmtastatur sichtbar', async () => {
+  const p = await device();
+  await standort(p, 'Carport');
+  await volk(p, 'Emma');
+  await p.click('[data-t=durchsicht]');
+  await p.focus('#f-ntitle');
+  await p.waitForTimeout(300); // die Bewegung beim Öffnen abwarten
+  const lage = () =>
+    p.evaluate(() => {
+      const kasten = e => e.getBoundingClientRect();
+      const knopf = kasten(document.querySelector('#dlg .pri'));
+      const feld = kasten(document.activeElement);
+      const kopf = kasten(document.querySelector('#dlg .bar1'));
+      return { knopf: knopf.bottom, feldOben: feld.top, feldUnten: feld.bottom, fuss: knopf.top, kopf: kopf.top };
+    });
+  assert.equal((await lage()).kopf, 0); // das Fenster selbst darf nicht wegrutschen
+  // Wie auf dem iPhone: Der sichtbare Bereich schrumpft und verschiebt sich, die Seite bleibt gleich.
+  await p.evaluate(() => {
+    Object.defineProperty(visualViewport, 'height', { get: () => 400, configurable: true });
+    Object.defineProperty(visualViewport, 'offsetTop', { get: () => 60, configurable: true });
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await p.waitForTimeout(300);
+  const offen = await lage();
+  assert.equal(offen.kopf, 60);
+  assert.ok(offen.knopf <= 460, 'Speichern liegt über der Tastatur');
+  assert.ok(offen.feldOben > 60 && offen.feldUnten <= offen.fuss, 'das Feld ist zu sehen');
+  await p.context().close();
+});
+
 const verbunden = p => p.waitForFunction(() => /Abgeglichen/.test(document.querySelector('#home [data-drivestand]')?.textContent));
 const anGoogle = async (p, google) => {
   await p.context().route('https://script.google.com/**', async r =>

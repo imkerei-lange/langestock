@@ -36,6 +36,9 @@ const JAHRESFARBEN = [
   ['#2fa84f', 'grün'],
 ];
 
+const koeniginPunktHTML = volk =>
+  volk.qjahr ? `<i class="kq" style="background:${JAHRESFARBEN[volk.qjahr % 5][0]}"></i>` : '';
+
 const koeniginHTML = volk => {
   if (!volk.qjahr) return 'Nicht erfasst';
   const [farbe, name] = JAHRESFARBEN[volk.qjahr % 5];
@@ -161,7 +164,7 @@ const kachelHTML = (volk, offenesVolk) => {
     ? `<span class="ph"><img alt="" draggable="false" src="${fotoAdresse(volk.photo)}"></span>`
     : '';
   return `<div class="cell"><button class="${volk.photo ? 'pic' : ''}" data-a="go" data-h="volk-${esc(volk.id)}" data-id="${esc(volk.id)}" aria-current="${volk.id === offenesVolk}" aria-label="${esc(volkName(volk))}${faellig ? `, ${faellig} Aufgaben fällig` : ''}">
-    ${bild}<strong>${esc(volk.nr)}</strong>${untertitel ? `<em>${esc(untertitel)}</em>` : ''}<small>${durchsicht ? vorWann(durchsicht.date) : 'neu'}</small>
+    ${bild}<strong>${esc(volk.nr)}${koeniginPunktHTML(volk)}</strong>${untertitel ? `<em>${esc(untertitel)}</em>` : ''}<small>${durchsicht ? vorWann(durchsicht.date) : 'neu'}</small>
   </button>${faellig ? `<b>${faellig}</b>` : ''}</div>`;
 };
 
@@ -199,6 +202,20 @@ const schieberHTML = voelker => {
   return zeilen.some(Boolean) ? `<h3>Schieber zuletzt</h3><ul class="schieber">${zeilen.join('')}</ul>` : '';
 };
 
+/** Eine Zeile zum Stand am Standort: Anzahl, letzte Durchsicht, fällige Aufgaben. */
+const standortStandHTML = voelker => {
+  if (!voelker.length) return '';
+  const tage = voelker.flatMap(v => eintraegeVon(v.id).filter(e => e.type === 'durchsicht')).map(e => e.date);
+  const letzte = tage.sort().at(-1);
+  const faellig = voelker.reduce((zahl, v) => zahl + faelligeAufgaben(v.id).length, 0);
+  const teile = [
+    voelker.length === 1 ? '1 Volk' : `${voelker.length} Völker`,
+    letzte ? `letzte Durchsicht ${vorWann(letzte)}` : 'noch keine Durchsicht',
+    faellig ? `${faellig} ${faellig === 1 ? 'Aufgabe' : 'Aufgaben'} fällig` : '',
+  ];
+  return `<p class="mute small">${teile.filter(Boolean).join(', ')}</p>`;
+};
+
 const ERSTER_STANDORT = `<section>
     <h2>Wo stehen deine Bienen?</h2>
     <p>Lege zuerst einen Standort an. Darin bekommt jedes Volk seine Kachel.</p>
@@ -216,14 +233,16 @@ const standortHTML = (orte, voelker, offenesVolk) => {
   }
   return `<section>
     <div class="chips" id="sites" role="group" aria-label="Standorte">${orte.map(o => standortKnopfHTML(o, voelker)).join('')}<button class="plus" data-a="news" data-s="+">+ Standort</button></div>
-    <div class="head"><h2>${esc(ort.name)}</h2>${echterStandort ? '<button class="sec" data-a="eds">Bearbeiten</button>' : ''}</div>
+    <div class="head"><div><h2>${esc(ort.name)}</h2>${standortStandHTML(hier)}</div>${echterStandort ? '<button class="sec" data-a="eds">Bearbeiten</button>' : ''}</div>
     ${ort.note ? `<p class="mute">${esc(ort.note)}</p>` : ''}
     ${echterStandort ? '' : '<p class="empty">Diese Völker gehören noch zu keinem Standort. Tippe auf „+ Standort“, dann kannst du sie gleich übernehmen.</p>'}
     ${wabeHTML(kacheln)}
-    ${echterStandort && hier.length ? '<button class="pri" data-a="schieber">Schieber für alle Völker eintragen</button>' : ''}
+    ${hier.length && daten.sites.length > 1 ? '<p class="mute small tipp">Kachel gedrückt halten und oben auf einen Standort ziehen, um das Volk zu verschieben.</p>' : ''}
+    <div class="reihe">
+      ${echterStandort && hier.length ? `<button class="pri" data-a="schieber">${symbol('schieber')}Schieber eintragen</button>` : ''}
+      ${echterStandort && voelker.length > hier.length ? '<button class="sec" data-a="hol">Volk hierher holen</button>' : ''}
+    </div>
     ${schieberHTML(hier)}
-    ${echterStandort && voelker.length > hier.length ? '<button class="sec" data-a="hol">Volk hierher holen</button>' : ''}
-    ${hier.length && daten.sites.length ? '<p class="mute small">Zum Verschieben eine Kachel gedrückt halten und oben auf einen Standort ziehen.</p>' : ''}
   </section>`;
 };
 

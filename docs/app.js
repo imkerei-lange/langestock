@@ -26,6 +26,7 @@ import './installation.js';
 import { SAMMLUNGEN, beobachten } from './speicher.js';
 import { tabelleAusgeben } from './tabelle.js';
 import { zeichnen, zeichnenBald } from './zeichnen.js';
+import './tastatur.js';
 import './ziehen.js';
 import {
   VERLAUF_SCHRITT,

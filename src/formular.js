@@ -74,7 +74,7 @@ const feldHTML = feld => {
 const fotowahlHTML = einFoto => `<div class="f">
     <span>${einFoto || 'Fotos'}</span>
     <div class="pics" id="pics"></div>
-    <label class="sec" for="f-files" style="border-radius:12px;padding:12px;text-align:center;cursor:pointer">Foto aufnehmen oder auswählen</label>
+    <label class="sec wahl" for="f-files">Foto aufnehmen oder auswählen</label>
     <input type="file" id="f-files" accept="image/*" ${einFoto ? '' : 'multiple'} style="position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0">
   </div>`;
 
@@ -82,7 +82,7 @@ const ENTWURF_HINWEIS =
   '<div class="empty head"><span>Dein angefangener Entwurf</span><button type="button" data-a="nodraft" class="del">Verwerfen</button></div>';
 
 const formularHTML = (f, ausEntwurf) => `<form novalidate>
-    <div class="bar1"><h2 id="dt">${esc(f.titel)}</h2><button type="button" data-a="close">Schließen</button></div>
+    <div class="bar1"><h2 id="dt">${esc(f.titel)}</h2><button type="button" data-a="close">Schließen</button><button class="kopfspeichern">Speichern</button></div>
     <div class="body">
       ${f.untertitel ? `<p class="mute">${esc(f.untertitel)}</p>` : ''}
       ${ausEntwurf ? ENTWURF_HINWEIS : ''}
