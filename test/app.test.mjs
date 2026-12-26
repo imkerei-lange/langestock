@@ -1,0 +1,148 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {mkdtempSync,writeFileSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {fileURLToPath} from 'node:url';
+import {chromium,devices} from 'playwright';import {serve} from '../server.mjs';import {googleAttrappe} from './google-attrappe.mjs';
+const PORT=+process.env.PORT||8126,URL_=`http://localhost:${PORT}/langestock/`,FOTO=fileURLToPath(new URL('../src/icon-512.png',import.meta.url)),TMP=mkdtempSync(join(tmpdir(),'langestock-'));
+let server,browser;
+test.before(async()=>{server=await serve(PORT);browser=await chromium.launch()});
+test.after(async()=>{await browser?.close();server?.close()});
+const device=async o=>{const c=await browser.newContext({acceptDownloads:true,viewport:{width:390,height:780},...o}),p=await c.newPage();p.setDefaultTimeout(10000);p.fehler=[];p.fremd=[];p.on('pageerror',e=>p.fehler.push(e.message));p.on('request',q=>{if(!/^(http:\/\/localhost|blob:|data:)/.test(q.url()))p.fremd.push(q.url())});await p.goto(URL_);await p.waitForSelector('[data-a=news]',{state:'attached'});return p};
+const home=p=>p.click('nav [data-h=voelker]');
+const save=async p=>{await p.click('#dlg .pri');await p.waitForSelector('#dlg:not([open])',{state:'attached'});await p.waitForTimeout(100)};
+const standort=async(p,n)=>{await p.click('[data-a=news]');await p.fill('#f-name',n);await save(p)};
+const volk=async(p,n,foto)=>{await home(p);await p.click('.free:not(.blank) button');await p.fill('#f-name',n);if(foto){await p.setInputFiles('#f-files',FOTO);await p.waitForSelector('.th')}await save(p)};
+const ernte=async(p,kg)=>{await p.click('[data-t=ernte]');await p.fill('#f-kg',kg);await save(p)};
+const namen=p=>p.$$eval('#home .cell:not(.free) em',L=>L.map(e=>e.textContent));
+const eintraege=async p=>{await home(p);await p.waitForTimeout(100);return p.locator('#main .log li').count()};
+let nr=0;const sichern=async p=>{await home(p);await p.click('.back [data-ls=open]');await p.waitForSelector('[data-ls=save]:not([disabled])');const[d]=await Promise.all([p.waitForEvent('download'),p.click('[data-ls=save]')]);const f=join(TMP,`s${++nr}.zip`);await d.saveAs(f);await p.click('#lsd .bar1 button');return f};
+const einlesen=async(p,f,ersetzen)=>{await home(p);await p.click('.back [data-ls=open]');await p.setInputFiles('#ls-file',f);await p.waitForSelector('[data-ls=merge]');if(ersetzen){await p.click('[data-ls=all]');await p.click('[data-ls=all]')}else await p.click('[data-ls=merge]');await p.waitForFunction(()=>/übernommen|aktuell/.test(document.querySelector('#ls2').textContent));await p.click('#lsd .bar1 button');await p.waitForTimeout(150)};
+
+test('läuft ohne Internet, mit Fotos und ohne fremde Adressen',async()=>{const p=await device();await standort(p,'Dach');await volk(p,'Emma',true);
+ await p.waitForFunction(()=>navigator.serviceWorker.controller);await p.context().setOffline(true);await p.reload();await home(p);await p.waitForSelector('.cell .pic img');await p.waitForTimeout(200);
+ assert.deepEqual(await namen(p),['Emma']);assert.ok(await p.$eval('.ph img',i=>i.naturalWidth)>0);assert.deepEqual(p.fremd,[]);assert.deepEqual(p.fehler,[]);await p.context().close()});
+
+test('Sicherung gleicht zwei Geräte ab, auch Löschungen',async()=>{const a=await device(),b=await device({viewport:{width:1200,height:800}});await standort(a,'Dach');await volk(a,'Emma',true);await ernte(a,'4,5');
+ const alt=await sichern(a);await einlesen(b,alt);assert.deepEqual(await namen(b),['Emma']);assert.equal(await eintraege(b),1);
+ await b.click('.cell button >> nth=0');await b.click('[data-a=editv]');await b.fill('#f-name','Emma2');await save(b);
+ await home(a);await a.click('#main .log .ed');await a.click('[data-a=rm]');await a.waitForSelector('#dlg:not([open])',{state:'attached'});
+ await einlesen(b,await sichern(a));assert.deepEqual(await namen(b),['Emma2']);assert.equal(await eintraege(b),0);
+ await einlesen(b,alt,true);assert.deepEqual(await namen(b),['Emma']);assert.equal(await eintraege(b),1);
+ await a.context().close();await b.context().close()});
+
+test('Volk zieht per Ziehen an einen anderen Standort',async()=>{const p=await device({viewport:{width:1200,height:800}});await standort(p,'Dach');await volk(p,'Emma');await home(p);await standort(p,'Garten');await p.click('#sites button >> nth=0');
+ const m=async s=>{const b=await p.locator(s).first().boundingBox();return[b.x+b.width/2,b.y+b.height/2]};const x=await m('.cell button'),y=await m('#sites button >> nth=1');await p.mouse.move(...x);await p.mouse.down();await p.mouse.move(...y,{steps:6});await p.mouse.up();await p.waitForTimeout(200);
+ assert.equal(await p.textContent('#sites button[aria-pressed=true]'),'Garten 1');await p.context().close()});
+
+test('kaputte Datei ändert nichts',async()=>{const p=await device();await standort(p,'Dach');const f=join(TMP,'kaputt.zip');writeFileSync(f,'PKkaputt');await home(p);await p.click('.back [data-ls=open]');await p.setInputFiles('#ls-file',f);await p.waitForFunction(()=>/keine LangeStock-Sicherung/.test(document.querySelector('#ls2').textContent));await p.context().close()});
+
+test('zehn Völker sind die Grenze',async()=>{const p=await device();await standort(p,'Dach');for(let i=1;i<=10;i++)await volk(p,'V'+i);await home(p);await p.waitForTimeout(100);assert.equal((await namen(p)).length,10);assert.equal(await p.locator('.free:not(.blank)').count(),0);await p.context().close()});
+
+test('iPhone im Browser zeigt erst die Installation',async()=>{const p=await device(devices['iPhone 13']);assert.ok(await p.isVisible('#inst'));await p.context().close()});
+
+test('Schieber lässt sich für alle Völker eines Standorts zusammen eintragen', async () => {
+  const p = await device();
+  await standort(p, 'Carport');
+  for (const name of ['Links', 'Mitte', 'Rechts']) await volk(p, name);
+  await home(p);
+  await p.click('[data-a=schieber]');
+  await p.click('#dlg .pri');
+  assert.match(await p.textContent('#dlg .err'), /mindestens einem Volk/);
+  await p.fill('#f-tage', '3');
+  await p.locator('#dlg textarea').nth(0).fill('viel Gemüll <b>');
+  await p.locator('#dlg textarea').nth(2).fill('sauber');
+  await p.locator('#dlg input[id^=f-milben]').nth(2).fill('12');
+  await save(p);
+  assert.equal(await eintraege(p), 2); // die Mitte blieb leer
+  const zeilen = await p.$$eval('.schieber li', L => L.map(e => e.textContent));
+  assert.equal(zeilen.length, 2);
+  assert.match(zeilen[0], /Volk 1 · Links.*viel Gemüll <b>/s);
+  assert.match(zeilen[1], /Volk 3 · Rechts.*4 Milben\/Tag, sauber/s);
+  assert.deepEqual(p.fehler, []);
+  await p.context().close();
+});
+
+const verbunden = p => p.waitForFunction(() => /Abgeglichen/.test(document.querySelector('#home [data-drivestand]')?.textContent));
+const anGoogle = async (p, google) => {
+  await p.context().route('https://script.google.com/**', async r =>
+    r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: google.anfrage(r.request().postData()) }),
+  );
+};
+const verbinden = async (p, code) => {
+  await home(p);
+  await p.click('[data-drv=open]');
+  await p.fill('#drv-url', code);
+  await p.click('[data-drv=connect]');
+};
+const jetztAbgleichen = async p => {
+  await home(p);
+  await p.click('[data-drv=open]');
+  const vorher = await p.evaluate(() => localStorage.getItem('ls-drivezeit'));
+  await p.click('[data-drv=sync]');
+  await p.waitForFunction(v => localStorage.getItem('ls-drivezeit') !== v, vorher);
+  await verbunden(p);
+  await p.click('#drv .bar1 button');
+  await p.waitForTimeout(100);
+};
+
+test('Google Drive gleicht zwei Geräte ab, mit Fotos, Löschungen und ohne Netz', async () => {
+  const google = googleAttrappe();
+  const code = google.url + '#' + google.schluessel;
+  const a = await device();
+  const b = await device({ viewport: { width: 1200, height: 800 } });
+  await anGoogle(a, google);
+  await anGoogle(b, google);
+  await standort(a, 'Carport');
+  await volk(a, 'Emma', true);
+  await ernte(a, '4,5');
+
+  await verbinden(a, google.url + '#falsch');
+  await a.waitForFunction(() => /Schlüssel stimmt nicht/.test(document.querySelector('#drv-msg').textContent));
+  await a.click('#drv .bar1 button');
+  await verbinden(a, 'https://example.com/macros/s/x/exec#y');
+  await a.waitForFunction(() => /Adresse muss/.test(document.querySelector('#drv-msg').textContent));
+  await a.click('#drv .bar1 button');
+
+  await verbinden(a, code);
+  await verbunden(a);
+  await a.click('#drv .bar1 button');
+  assert.equal(google.dateien().filter(n => n.endsWith('.jpg')).length, 1);
+
+  await verbinden(b, code);
+  await verbunden(b);
+  await b.click('#drv .bar1 button');
+  assert.deepEqual(await namen(b), ['Emma']);
+  assert.equal(await eintraege(b), 1);
+  await b.waitForFunction(() => document.querySelector('.ph img')?.naturalWidth > 0);
+
+  // Von selbst: b ändert, a holt es beim nächsten Abgleich
+  const vorher = await b.evaluate(() => localStorage.getItem('ls-drivezeit'));
+  await b.click('.cell button >> nth=0');
+  await b.click('[data-a=editv]');
+  await b.fill('#f-name', 'Emma2');
+  await save(b);
+  await b.waitForFunction(v => localStorage.getItem('ls-drivezeit') !== v, vorher);
+  await jetztAbgleichen(a);
+  assert.deepEqual(await namen(a), ['Emma2']);
+
+  // Ohne Netz weiterarbeiten, danach nachholen; Löschen kommt auch an
+  await a.context().setOffline(true);
+  await home(a);
+  await a.click('#main .log .ed');
+  await a.click('[data-a=rm]');
+  await a.waitForSelector('#dlg:not([open])', { state: 'attached' });
+  assert.equal(await eintraege(a), 0);
+  await a.context().setOffline(false);
+  await jetztAbgleichen(a);
+  await jetztAbgleichen(b);
+  assert.equal(await eintraege(b), 0);
+
+  // Ordner in Drive gelöscht: die Geräte füllen ihn wieder auf und verlieren nichts
+  google.allesWegwerfen();
+  await jetztAbgleichen(a);
+  assert.deepEqual(await namen(a), ['Emma2']);
+  assert.ok(google.dateien().includes('daten.json'));
+  assert.equal(google.dateien().filter(n => n.endsWith('.jpg')).length, 1);
+
+  assert.deepEqual([...a.fehler, ...b.fehler], []);
+  await a.context().close();
+  await b.context().close();
+});
