@@ -8,12 +8,14 @@ import {
   entwurfVerwerfen,
   formularLoeschen,
   formularSchliessen,
+  formularWechseln,
   fotoEntfernen,
   schrittTippen,
 } from './formular.js';
 import {
   aufgabeFormular,
   durchsichtFormular,
+  eingesetztFormular,
   eintragFormular,
   schieberFormular,
   standortFormular,
@@ -99,6 +101,7 @@ const AKTIONEN = {
   eds: () => standortFormular(standortMit(ui.standort)),
   durchsicht: () => durchsichtFormular(standortMit(ui.standort)),
   schieber: () => schieberFormular(standortMit(ui.standort)),
+  eingesetzt: () => formularWechseln(eingesetztFormular),
   newv: () => volkFormular(),
   editv: d => volkFormular(volkMit(d.id)),
   add: d => eintragFormular(d.t, d.v),

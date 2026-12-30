@@ -21,6 +21,7 @@ import {
   endeText,
   faelligeAufgaben,
   offeneAufgaben,
+  plaetze,
   standortName,
   standortVon,
   standorte,
@@ -107,6 +108,7 @@ const ZEILEN = {
     ['', zaehlungText(e)],
   ],
   schieber: e => [
+    ['', e.aktion],
     ['', istZaehlung(e) && milbenText(e)],
     ['', istZaehlung(e) && e.tage && `${gezaehltText(e)} in ${zahlText(e.tage)} Tagen`],
   ],
@@ -179,30 +181,33 @@ const aufgabenlisteHTML = (aufgaben, mitVolk = true) =>
 
 /* Übersicht: Standorte mit Wabenkacheln */
 
-const kachelHTML = (volk, offenesVolk) => {
+const kachelHTML = (volk, offenesVolk, platz) => {
   const durchsicht = eintraegeVon(volk.id).find(e => e.type === 'durchsicht');
   const faellig = faelligeAufgaben(volk.id).length;
   const untertitel = volk.name || artVon(volk) || volk.ort;
   const bild = volk.photo
     ? `<span class="ph"><img alt="" draggable="false" src="${fotoAdresse(volk.photo)}"></span>`
     : '';
-  return `<div class="cell"><button class="${volk.photo ? 'pic' : ''}" data-a="go" data-h="volk-${esc(volk.id)}" data-id="${esc(volk.id)}" aria-current="${volk.id === offenesVolk}" aria-label="${esc(volkName(volk))}${faellig ? `, ${faellig} Aufgaben fällig` : ''}">
+  return `<div class="cell" data-slot="${platz}"><button class="${volk.photo ? 'pic' : ''}" data-a="go" data-h="volk-${esc(volk.id)}" data-id="${esc(volk.id)}" aria-current="${volk.id === offenesVolk}" aria-label="${esc(volkName(volk))}${faellig ? `, ${faellig} Aufgaben fällig` : ''}">
     ${bild}<strong>${esc(volk.nr)}${koeniginPunktHTML(volk)}</strong>${untertitel ? `<em>${esc(untertitel)}</em>` : ''}<small>${durchsicht ? eintragWann(durchsicht) : 'neu'}</small>
   </button>${faellig ? `<b>${faellig}</b>` : ''}</div>`;
 };
 
-const LEERE_KACHEL =
-  '<div class="cell free blank" aria-hidden="true"><button tabindex="-1" disabled></button></div>';
+const leereKachel = platz =>
+  `<div class="cell free blank" data-slot="${platz}" aria-hidden="true"><button tabindex="-1" disabled></button></div>`;
 
-/** Ordnet die Kacheln versetzt wie Waben an: abwechselnd drei und zwei je Reihe. */
+/**
+ * Ordnet die Kacheln versetzt wie Waben an: abwechselnd drei und zwei je Reihe.
+ * Die letzte Reihe ist leer und erscheint nur beim Ziehen, als zusätzlicher Platz.
+ */
 const wabeHTML = kacheln => {
   const reihen = [];
   let i = 0;
-  while (i < kacheln.length) {
+  for (let extra = false; !extra; ) {
+    extra = i >= kacheln.length;
     const breite = reihen.length % 2 ? 2 : 3;
-    const reihe = kacheln.slice(i, i + breite);
-    while (reihe.length < breite) reihe.push(LEERE_KACHEL);
-    reihen.push(`<div>${reihe.join('')}</div>`);
+    const reihe = Array.from({ length: breite }, (_, n) => kacheln[i + n] || leereKachel(i + n));
+    reihen.push(`<div${extra ? ' class="extra"' : ''}>${reihe.join('')}</div>`);
     i += breite;
   }
   return `<div class="comb">${reihen.join('')}</div>`;
@@ -245,9 +250,9 @@ const standortHTML = (orte, voelker, offenesVolk) => {
   const hier = voelker.filter(v => standortVon(v) === ui.standort);
   const echterStandort = !!ui.standort; // '' ist die Sammelstelle „Ohne Standort“
 
-  const kacheln = hier.map(v => kachelHTML(v, offenesVolk));
+  const kacheln = Array.from(plaetze(hier), (v, i) => (v ? kachelHTML(v, offenesVolk, i) : leereKachel(i)));
   if (echterStandort && voelker.length < MAX_VOELKER) {
-    kacheln.push('<div class="cell free"><button data-a="newv">+ Volk</button></div>');
+    kacheln.push(`<div class="cell free" data-slot="${kacheln.length}"><button data-a="newv">+ Volk</button></div>`);
   }
   return `<section>
     <div class="chips" id="sites" role="group" aria-label="Standorte">${orte.map(o => standortKnopfHTML(o, voelker)).join('')}<button class="plus" data-a="news" data-s="+">+ Standort</button></div>
@@ -255,7 +260,7 @@ const standortHTML = (orte, voelker, offenesVolk) => {
     ${ort.note ? `<p class="mute">${esc(ort.note)}</p>` : ''}
     ${echterStandort ? '' : '<p class="empty">Diese Völker gehören noch zu keinem Standort. Tippe auf „+ Standort“, dann kannst du sie gleich übernehmen.</p>'}
     ${wabeHTML(kacheln)}
-    ${hier.length && daten.sites.length > 1 ? '<p class="mute small tipp">Kachel gedrückt halten und oben auf einen Standort ziehen, um das Volk zu verschieben.</p>' : ''}
+    ${hier.length ? `<p class="mute small tipp">Kachel gedrückt halten und auf einen anderen Platz${daten.sites.length > 1 ? ' oder oben auf einen Standort' : ''} ziehen.</p>` : ''}
     ${echterStandort && hier.length ? HAUPTFELDER : ''}
     ${echterStandort && !hier.length && voelker.length ? '<p class="empty">Hier steht gerade kein Volk. Ziehe eine Kachel auf diesen Standort oder hole Völker über „Bearbeiten“.</p>' : ''}
   </section>`;
@@ -435,11 +440,13 @@ export function jahrHTML() {
 
   const eintraege = eintraegeVon().filter(e => +String(e.date).slice(0, 4) === ui.jahr);
   const von = art => eintraege.filter(e => e.type === art);
+  // Nur eingesetzte Schieber sind noch keine Diagnose.
+  const diagnosen = von('schieber').filter(e => !e.aktion || e.milben != null);
   const mittel = [...new Set(von('behandlung').map(e => e.mittel))].join(', ');
   const verloren = aufgeloesteVoelker().filter(v => +v.weg.slice(0, 4) === ui.jahr);
   const zeilen = [
     ['Durchsichten', von('durchsicht').length, anTagen(von('durchsicht'))],
-    ['Gemülldiagnosen', von('schieber').length, anTagen(von('schieber'))],
+    ['Gemülldiagnosen', diagnosen.length, anTagen(diagnosen)],
     ['Behandlungen', von('behandlung').length, mittel],
     ['Futter', futterText(eintraege), anTagen(von('fuetterung'))],
     ['Nicht mehr da', verloren.length, volksnummern(verloren)],

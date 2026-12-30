@@ -21,6 +21,7 @@ const fenster = $('#dlg');
  *   vorgabe     Werte, die auch einen Entwurf überschreiben
  *   mitFotos, einFoto (Beschriftung, wenn nur ein Bild erlaubt ist), fotoIds
  *   loeschText  Beschriftung des Löschknopfs
+ *   oben        weiteres HTML über den Feldern
  *   zusatz      weiteres HTML am Ende
  *   pruefen(o)  gibt einen Fehlertext zurück oder nichts
  *   sichern(o, fotoIds, fotoGruppen)  fotoGruppen: ids je Feld vom Typ „fotos“
@@ -74,8 +75,15 @@ const fotowahlHTML = (name, einFoto, gruppe = '') => {
   </div>`;
 };
 
+/** Aufklappbare Karte für ein Volk, damit bei mehreren Völkern klar bleibt, was wohin gehört. */
+const karteHTML = ({ key, nr, name, zusatz, felder, offen }) => `<details class="karte" data-karte="${key}" ${offen ? 'open' : ''}>
+    <summary><span class="nr">${esc(nr)}</span><span><b>${esc(name)}</b>${zusatz ? `<small>${esc(zusatz)}</small>` : ''}</span><em></em></summary>
+    <div>${felder.map(feldHTML).join('')}</div>
+  </details>`;
+
 const feldHTML = feld => {
   if (Array.isArray(feld)) return `<div class="two">${feld.map(feldHTML).join('')}</div>`;
+  if (feld.typ === 'karte') return karteHTML(feld);
   if (feld.typ === 'titel') return `<h3 class="zwischen">${esc(feld.name)}</h3>`;
   if (feld.typ === 'fotos') return fotowahlHTML(feld.name, false, feld.key);
   const wert = formular.werte[feld.key];
@@ -91,6 +99,7 @@ const formularHTML = (f, ausEntwurf) => `<form novalidate>
     <div class="body">
       ${f.untertitel ? `<p class="mute">${esc(f.untertitel)}</p>` : ''}
       ${ausEntwurf ? ENTWURF_HINWEIS : ''}
+      ${f.oben || ''}
       ${f.felder.map(feldHTML).join('')}
       ${f.mitFotos ? fotowahlHTML(f.einFoto || 'Fotos', f.einFoto) : ''}
       ${f.zusatz || ''}
@@ -152,6 +161,17 @@ const felderAnpassen = () => {
   $('[data-f=gramm]').hidden = !methode || methode === 'Windel';
 };
 
+/** Zeigt auch auf zugeklappten Karten, ob dort schon etwas eingetragen ist. */
+const kartenAnpassen = () => {
+  for (const { typ, key, felder } of formular.felder.flat()) {
+    if (typ !== 'karte') continue;
+    const voll = alleFelder(felder).some(f => formular.werte[f.key] || formular.fotos.some(x => x.gruppe === f.key));
+    const karte = $(`[data-karte="${key}"]`);
+    karte.classList.toggle('voll', voll);
+    karte.querySelector('em').textContent = voll ? 'eingetragen' : '';
+  }
+};
+
 /* Entwürfe: nur bei neuen Dokumenten und erst nach der ersten Eingabe */
 
 let entwurfUhr;
@@ -183,6 +203,7 @@ export const auswahlTippen = ({ k: key, x: wert, m: typ }, knopf) => {
     .querySelectorAll('button')
     .forEach(b => b.setAttribute('aria-pressed', gewaehlt(b.dataset.x)));
   felderAnpassen();
+  formularFehler('');
   formular.geaendert = true;
   entwurfMerken();
 };
@@ -192,6 +213,7 @@ export const schrittTippen = ({ k: key, d: richtung }) => {
   const zahl = Math.max(0, (zahlLesen(eingabe.value) || 0) + Number(richtung));
   eingabe.value = String(zahl).replace('.', ',');
   formular.werte[key] = eingabe.value;
+  kartenAnpassen();
   formular.geaendert = true;
   entwurfMerken();
 };
@@ -200,7 +222,9 @@ fenster.addEventListener('input', ereignis => {
   const key = ereignis.target.dataset.k;
   if (!key) return;
   formular.geaendert = true;
+  formularFehler('');
   formular.werte[key] = ereignis.target.value;
+  kartenAnpassen();
   clearTimeout(entwurfUhr);
   entwurfUhr = setTimeout(entwurfMerken, 300);
 });
@@ -227,6 +251,7 @@ const fotosZeichnen = () => {
       .join('');
     leiste.hidden = !leiste.firstChild;
   }
+  kartenAnpassen();
 };
 
 const fotosHerausnehmen = (start, anzahl) => {

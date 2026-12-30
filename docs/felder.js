@@ -12,8 +12,8 @@
 
 export const feld = (key, name, typ, auswahl) => ({ key, name, typ, auswahl });
 
-/** Löst nebeneinanderstehende Felder in eine einfache Liste auf. */
-export const alleFelder = felder => felder.flat();
+/** Löst nebeneinanderstehende Felder und Karten (`typ: 'karte'`) in eine einfache Liste auf. */
+export const alleFelder = felder => felder.flat().flatMap(f => (f.typ === 'karte' ? alleFelder(f.felder) : f));
 
 /** Getrennt von der Notiz, damit Beobachtung und Deutung nicht verschwimmen. */
 const VERMUTUNG = feld('vermutung', 'Vermutung (nicht bestätigt)', 'area');
@@ -29,6 +29,9 @@ const MESSART = [
 export const NUR_MONAT = 'Nur Monat bekannt';
 export const DATUM_UNBEKANNT = 'Unbekannt';
 export const DATUM_FELD = feld('dateart', 'Wie genau ist das Datum?', 'one', ['Tag genau', NUR_MONAT, DATUM_UNBEKANNT]);
+
+/** `entries.aktion` beim Schieber: gereinigt und eingelegt, noch nichts gezählt. */
+export const EINGESETZT = 'Sauber eingesetzt';
 
 export const ARTEN = {
   durchsicht: {
@@ -72,7 +75,12 @@ export const ARTEN = {
   },
   schieber: {
     name: 'Gemülldiagnose',
-    felder: [[feld('milben', 'Milben gezählt', 'step'), feld('tage', 'Liegetage', 'step')], ...MESSART, VERMUTUNG],
+    felder: [
+      feld('aktion', 'Schieber', 'one', [EINGESETZT]),
+      [feld('milben', 'Milben gezählt', 'step'), feld('tage', 'Liegetage', 'step')],
+      ...MESSART,
+      VERMUTUNG,
+    ],
   },
   behandlung: {
     name: 'Behandlung',

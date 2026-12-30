@@ -1,6 +1,6 @@
-/* Kacheln auf einen anderen Standort ziehen: Maus sofort, Finger nach kurzem Halten */
+/* Kacheln auf einen anderen Platz oder Standort ziehen: Maus sofort, Finger nach kurzem Halten */
 
-import { volkVerschieben } from './formulare.js';
+import { volkUmstellen, volkVerschieben } from './formulare.js';
 import { $ } from './helfer.js';
 import { zeichnen } from './zeichnen.js';
 import { daten, ui } from './zustand.js';
@@ -8,7 +8,7 @@ import { daten, ui } from './zustand.js';
 const HALTEZEIT = 350; // ms, bis der Finger die Kachel anhebt
 const TOLERANZ = 8; // Pixel, ab denen es als Bewegung zählt
 
-/** Die berührte Kachel: {knopf, id, x, y, zeiger, finger, uhr} und nach dem Anheben {bild, breite, ziel} */
+/** Die berührte Kachel: {knopf, id, x, y, zeiger, finger, uhr} und nach dem Anheben {bild, breite, ziel, platz} */
 let griff = null;
 let losgelassen = 0; // der Klick direkt nach dem Ziehen soll das Volk nicht öffnen
 
@@ -18,7 +18,12 @@ const bewegen = (x, y) => {
   const abstand = griff.finger ? 26 : 12;
   griff.bild.style.transform = `translate(${x - griff.breite * 0.35}px,${y + abstand}px) scale(.7)`;
 
-  const knopf = document.elementFromPoint(x, y)?.closest('#sites [data-s]');
+  const unter = document.elementFromPoint(x, y);
+  const zelle = unter?.closest('#home .cell[data-slot]:not(.held)');
+  griff.platz = zelle ? +zelle.dataset.slot : null;
+  document.querySelectorAll('#home .cell').forEach(c => c.classList.toggle('ziel', c === zelle));
+
+  const knopf = unter?.closest('#sites [data-s]');
   griff.ziel = knopf?.dataset.s || null; // '' ist „Ohne Standort“ und kein Ziel
   document
     .querySelectorAll('#sites button')
@@ -46,7 +51,7 @@ const anheben = () => {
 
 const loslassen = ablegen => {
   if (!griff) return;
-  const { knopf, id, uhr, bild, ziel } = griff;
+  const { knopf, id, uhr, bild, ziel, platz } = griff;
   griff = null;
   ui.zieht = false;
   clearTimeout(uhr);
@@ -54,14 +59,16 @@ const loslassen = ablegen => {
     bild.remove();
     knopf.parentNode.classList.remove('held');
     document.body.classList.remove('drag');
-    document.querySelectorAll('.over').forEach(b => b.classList.remove('over'));
+    document.querySelectorAll('.over, .cell.ziel').forEach(b => b.classList.remove('over', 'ziel'));
     losgelassen = Date.now();
   }
   if (ui.zeichnenNachholen) {
     ui.zeichnenNachholen = false;
     zeichnen();
   }
-  if (ablegen && bild && ziel != null) volkVerschieben(id, ziel);
+  if (!ablegen || !bild) return;
+  if (ziel != null) volkVerschieben(id, ziel);
+  else if (platz != null) volkUmstellen(id, platz);
 };
 
 $('#home').addEventListener('pointerdown', ereignis => {

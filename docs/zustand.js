@@ -38,6 +38,26 @@ export const waehleStandort = id => {
 const nachNummer = (a, b) => a.nr - b.nr;
 export const aktiveVoelker = () => daten.colonies.filter(v => !v.weg).sort(nachNummer);
 export const aufgeloesteVoelker = () => daten.colonies.filter(v => v.weg).sort(nachNummer);
+/**
+ * Die Plätze der Waben eines Standorts: Stelle in der Liste = Platz, Lücken bleiben frei.
+ * `colonies.pos` setzt man durch Ziehen. Völker ohne Platz füllen der Nummer nach die ersten freien.
+ */
+export const plaetze = voelker => {
+  const liste = [];
+  const rest = [];
+  for (const volk of voelker) {
+    if (Number.isInteger(volk.pos) && volk.pos >= 0 && volk.pos < 30 && !liste[volk.pos]) liste[volk.pos] = volk;
+    else rest.push(volk);
+  }
+  let i = 0;
+  for (const volk of rest) {
+    while (liste[i]) i++;
+    liste[i] = volk;
+  }
+  return liste;
+};
+/** Aktive Völker eines Standorts in der Reihenfolge ihrer Waben. */
+export const amStandort = ort => plaetze(aktiveVoelker().filter(v => standortVon(v) === ort)).filter(Boolean);
 export const volkMit = id => daten.colonies.find(v => v.id === id);
 export const volkName = volk => (volk ? `Volk ${volk.nr}${volk.name ? ' · ' + volk.name : ''}` : 'Alle Völker');
 /** Nummern gelten ein Volk lang und werden nie neu vergeben, auch nicht nach dessen Ende. */
@@ -47,8 +67,6 @@ export const endeText = volk =>
   volk.ende === ENDE_UNBEKANNT
     ? 'Verbleib unbekannt, zuletzt ' + datumText(volk.weg)
     : `${volk.ende || 'Aufgelöst'} ${datumText(volk.weg)}`;
-/** „Volk 1 · Emma, links“ */
-export const volkMitPlatz = volk => volkName(volk) + (volk.ort ? ', ' + volk.ort : '');
 
 /* Einträge, neueste zuerst. Ohne id die Einträge aller Völker. */
 export const eintraegeVon = id =>

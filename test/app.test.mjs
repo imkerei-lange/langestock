@@ -46,10 +46,16 @@ test('Schieber lässt sich für alle Völker eines Standorts zusammen eintragen'
   await p.click('[data-a=schieber]');
   await p.click('#dlg .pri');
   assert.match(await p.textContent('#dlg .err'), /mindestens einem Volk/);
+  for (const kopf of await p.locator('.karte summary').all()) await kopf.click();
   await p.fill('#f-tage', '3');
   await p.locator('#dlg textarea').nth(0).fill('viel Gemüll <b>');
   await p.locator('#dlg textarea').nth(2).fill('sauber');
   await p.locator('#dlg input[id^=f-milben]').nth(2).fill('12');
+  assert.equal(await p.locator('.karte.voll').count(), 2);
+  await p.locator('.karte summary').nth(2).click(); // zugeklappt zählt trotzdem
+  await p.locator('.karte summary').nth(1).click();
+  assert.ok(await p.locator('.karte').nth(0).evaluate(k => k.scrollHeight - k.clientHeight < 2), 'offene Karte ist abgeschnitten');
+  if (process.env.BILD) await p.screenshot({ path: process.env.BILD + '-karten.png' });
   await save(p);
   assert.equal(await eintraege(p), 2); // die Mitte blieb leer
   const zeilen = (await p.$$eval('#main .log li', L => L.map(e => e.textContent))).sort();
@@ -179,6 +185,7 @@ test('Google Drive gleicht zwei Geräte ab, mit Fotos, Löschungen und ohne Netz
 /** Aus dem offenen Volksformular heraus. */
 const aufloesen = async (p, ende) => {
   await p.click('[data-a=rm]');
+  await p.click('[data-a=rm]'); // „Wirklich auflösen?“
   await p.click('#dlg [data-k=ende] >> text=' + ende);
   await save(p);
 };
@@ -205,6 +212,7 @@ test('Schieberfotos, Milbenkurve und Nachkontrolle gehören zum richtigen Volk',
     await p.click('[data-a=schieber]');
     await p.fill('#f-date', datum);
     await p.fill('#f-tage', '4');
+    for (const kopf of await p.locator('.karte summary').all()) await kopf.click();
     await p.locator('#dlg input[id^=f-milben]').nth(1).fill(milben);
     await p.locator('#dlg input[type=file]').nth(1).setInputFiles(FOTO);
     await p.waitForSelector('.th');
@@ -434,6 +442,7 @@ test('Nummern bleiben, ein überwinterter Ableger wird zum Wirtschaftsvolk', asy
   }
   await p.click('[data-a=editv]');
   await p.click('[data-a=rm]');
+  await p.click('[data-a=rm]');
   await p.click('#dlg [data-k=ende] >> text=Gestorben');
   await p.fill('#f-weg', '2027-01-20'); // im Winter gestorben
   await save(p);
@@ -447,6 +456,97 @@ test('Nummern bleiben, ein überwinterter Ableger wird zum Wirtschaftsvolk', asy
   assert.deepEqual(await am('2027-02-28'), [['Ableger', false], ['Ableger', false]]);
   assert.deepEqual(await am('2027-03-01'), [['Wirtschaftsvolk', true], ['Ableger', false]]);
   assert.equal((await inhalt(p)).find(d => d.nr === 1).art, 'Ableger'); // die Herkunft bleibt gespeichert
+  assert.deepEqual(p.fehler, []);
+  await p.context().close();
+});
+
+test('Schieber sauber eingesetzt: Völker aus zwei Standorten, Erinnerung in 3 Tagen', async () => {
+  const p = await device();
+  await standort(p, 'Carport');
+  await volk(p, 'A');
+  await volk(p, 'B');
+  await home(p);
+  await standort(p, 'Köbach');
+  await volk(p, 'C');
+  await home(p);
+  await p.click('[data-a=schieber]');
+  await p.click('[data-a=eingesetzt]');
+  await p.waitForFunction(() => document.querySelector('#dt')?.textContent === 'Schieber sauber eingesetzt');
+  await p.click('#dlg .pri');
+  assert.match(await p.textContent('#dlg .err'), /mindestens ein Volk/);
+  const knoepfe = p.locator('#dlg [data-m=multi]');
+  assert.equal(await knoepfe.count(), 3);
+  await knoepfe.nth(0).click();
+  await knoepfe.nth(2).click();
+  if (process.env.BILD) await p.screenshot({ path: process.env.BILD });
+  await p.click('#dlg .pri');
+  await p.waitForFunction(() => !document.querySelector('#dlg').open);
+  const docs = await p.evaluate(
+    () =>
+      new Promise(fertig => {
+        indexedDB.open('langestock').onsuccess = e => {
+          e.target.result.transaction('docs').objectStore('docs').getAll().onsuccess = a => fertig(a.target.result);
+        };
+      }),
+  );
+  const von = name => docs.filter(z => z.k.startsWith(name + '/') && z.d).map(z => z.d);
+  assert.deepEqual(von('entries').map(e => [e.type, e.aktion, e.milben]), Array(2).fill(['schieber', 'Sauber eingesetzt', undefined]));
+  assert.equal(new Set(von('entries').map(e => e.volk)).size, 2);
+  const tasks = von('tasks');
+  assert.equal(tasks.length, 2);
+  for (const a of tasks) assert.equal((Date.parse(a.due) - Date.parse(von('entries')[0].date)) / 864e5, 3);
+  assert.ok(tasks.some(a => /Carport: Volk \d+\)/.test(a.title)) && tasks.some(a => /Köbach: Volk \d+\)/.test(a.title)));
+  await p.click('[data-h=jahr]');
+  await p.waitForSelector('.bilanz');
+  assert.match(await p.textContent('.bilanz'), /Gemülldiagnosen0/);
+  await p.context().close();
+});
+
+test('Kacheln tauschen und frei setzen, Auflösen fragt nach, Bearbeiten bleibt im Rahmen', async () => {
+  const p = await device({ viewport: { width: 375, height: 760 } });
+  await standort(p, 'Carport');
+  for (const n of ['A', 'B', 'C']) await volk(p, n);
+  await home(p);
+  const plaetze = () => p.$$eval('#home .cell[data-slot]:not(.free)', L => L.map(c => c.dataset.slot + c.querySelector('em').textContent));
+  const mitte = async s => {
+    const b = await p.locator(s).boundingBox();
+    return [b.x + b.width / 2, b.y + b.height / 2];
+  };
+  const ziehe = async (von, nach) => {
+    await p.waitForSelector('body[data-r=voelker] #home .cell[data-slot]');
+    await p.mouse.move(...(await mitte(`#home .cell[data-slot="${von}"]>button`)));
+    await p.mouse.down();
+    await p.mouse.move(10, 300, { steps: 3 }); // hebt an, die freien Plätze erscheinen
+    await p.mouse.move(...(await mitte(`#home .cell[data-slot="${nach}"]>button`)), { steps: 6 });
+    if (process.env.BILD) await p.screenshot({ path: process.env.BILD + '-ziehen.png' });
+    await p.mouse.up();
+    await p.waitForTimeout(500);
+  };
+  await ziehe(0, 2);
+  assert.deepEqual(await plaetze(), ['0C', '1B', '2A']);
+  await ziehe(1, 6);
+  assert.deepEqual(await plaetze(), ['0C', '2A', '6B']);
+
+  await p.click('#home .cell[data-slot="2"]>button');
+  await p.click('[data-a=editv]');
+  await p.fill('#f-name', 'Ein sehr langer Spitzname für das Volk');
+  await p.fill('#f-ort', 'hinten links auf den Holzbalken');
+  await save(p);
+  await home(p);
+  assert.deepEqual((await plaetze()).map(x => x[0]), ['0', '2', '6']); // Bearbeiten behält den Platz
+
+  await p.click('#home .cell[data-slot="2"]>button');
+  await p.waitForSelector('.volk [data-a=editv]');
+  const lage = await p.evaluate(() => {
+    const knopf = document.querySelector('.volk [data-a=editv]');
+    return [knopf.getBoundingClientRect().right, document.querySelector('.volk').getBoundingClientRect().right, knopf.scrollWidth - knopf.clientWidth];
+  });
+  assert.ok(lage[0] <= lage[1] && lage[2] < 1, 'Bearbeiten ragt heraus: ' + lage);
+  if (process.env.BILD) await p.screenshot({ path: process.env.BILD + '-volk.png' });
+  await p.click('[data-a=editv]');
+  await p.click('[data-a=rm]');
+  assert.equal(await p.textContent('#dlg [data-a=rm]'), 'Wirklich auflösen?');
+  assert.doesNotMatch(await p.textContent('#dt'), /auflösen$/);
   assert.deepEqual(p.fehler, []);
   await p.context().close();
 });

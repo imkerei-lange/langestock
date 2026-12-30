@@ -1,24 +1,25 @@
 /* Die einzelnen Formulare: Eintrag, Volk, Standort, Aufgabe */
 
 import { fehlerText, fotosAufraeumen, loeschen, meldung, speichern } from './aendern.js';
-import { ARTEN, DATUM_FELD, ENDE_FELDER, VOLK_FELDER, feld } from './felder.js';
+import { ARTEN, DATUM_FELD, EINGESETZT, ENDE_FELDER, VOLK_FELDER, feld } from './felder.js';
 import { formular, formularFehler, formularOeffnen, formularSchliessen, formularWechseln } from './formular.js';
-import { isoDatum, plusTage } from './helfer.js';
+import { esc, isoDatum, plusTage } from './helfer.js';
 import { neueId } from './speicher.js';
 import { aktuelleAnsicht, zeichnenBald } from './zeichnen.js';
 import {
   MAX_VOELKER,
   aktiveVoelker,
+  amStandort,
   aufgeloesteVoelker,
   daten,
   eintraegeVon,
   naechsteNummer,
+  plaetze,
   standortName,
   standortVon,
   standorte,
   ui,
   volkMit,
-  volkMitPlatz,
   volkName,
   waehleStandort,
 } from './zustand.js';
@@ -110,7 +111,7 @@ export function eintragFormular(art, volkId = null, alt = null) {
         return '„Geschätzt bis höchstens“ muss mindestens so hoch sein wie „Milben gezählt“.';
       }
       if (o.ndue && !o.ntitle) return 'Bitte noch eintragen, was bis dahin zu tun ist.';
-      if (art === 'schieber' && o.milben == null && !o.note && !o.vermutung && !formular.fotos.length) {
+      if (art === 'schieber' && o.milben == null && !o.aktion && !o.note && !o.vermutung && !formular.fotos.length) {
         return 'Trag die gezählten Milben oder eine Notiz ein oder füge ein Foto hinzu.';
       }
       if (art === 'notiz' && !o.note && !formular.fotos.length) {
@@ -151,8 +152,7 @@ export function eintragFormular(art, volkId = null, alt = null) {
 
 /** Eine Durchsicht für mehrere Völker: gemeinsame Angaben einmal, dazu je Volk Bemerkung und Fotos. */
 export function durchsichtFormular(ort) {
-  const zeilen = aktiveVoelker()
-    .filter(v => standortVon(v) === ort.id)
+  const zeilen = amStandort(ort.id)
     .map(volk => ({ volk, id: neueId(), name: volkName(volk), note: 'note-' + volk.id, foto: 'foto-' + volk.id }));
 
   formularOeffnen({
@@ -197,8 +197,7 @@ export function durchsichtFormular(ort) {
 
 /** Schieber-Kontrolle für alle Völker eines Standorts. Jedes Volk bekommt seinen eigenen Eintrag. */
 export function schieberFormular(ort) {
-  const zeilen = aktiveVoelker()
-    .filter(v => standortVon(v) === ort.id)
+  const zeilen = amStandort(ort.id)
     .map(volk => ({ volk, id: neueId(), milben: 'milben-' + volk.id, note: 'note-' + volk.id, foto: 'foto-' + volk.id }));
   const hatFoto = z => formular.fotos.some(f => f.gruppe === z.foto);
   const ausgefuellt = o => zeilen.filter(z => o[z.milben] != null || o[z.note] || hatFoto(z));
@@ -206,16 +205,22 @@ export function schieberFormular(ort) {
   formularOeffnen({
     key: 'schieber-' + ort.id,
     titel: 'Gemülldiagnose',
-    untertitel: ort.name + ': Völker ohne Angabe bleiben unverändert.',
+    untertitel: ort.name + ': Tippe ein Volk an, um etwas einzutragen. Die anderen bleiben unverändert.',
+    oben: '<button type="button" class="sec" data-a="eingesetzt">Schieber sauber eingesetzt</button>',
     werte: {},
     felder: [
       [feld('date', 'Datum (leer = heute)', 'date'), feld('tage', 'Liegetage', 'step')],
-      ...zeilen.flatMap(z => [
-        feld('titel-' + z.volk.id, volkMitPlatz(z.volk), 'titel'),
-        feld(z.note, 'Bemerkung', 'area'),
-        feld(z.milben, 'Milben gezählt (optional)', 'step'),
-        feld(z.foto, 'Foto vom Schieber', 'fotos'),
-      ]),
+      ...zeilen.map(({ volk, note, milben, foto }) => ({
+        ...feld('karte-' + volk.id, volkName(volk), 'karte'),
+        nr: volk.nr,
+        zusatz: volk.ort,
+        offen: zeilen.length === 1,
+        felder: [
+          feld(milben, 'Milben gezählt (optional)', 'step'),
+          feld(note, 'Bemerkung', 'area'),
+          feld(foto, 'Foto vom Schieber', 'fotos'),
+        ],
+      })),
       feld('abschluss', 'Für alle', 'titel'),
       kontrollFeld,
     ],
@@ -243,9 +248,55 @@ export function schieberFormular(ort) {
   });
 }
 
+/** Schieber gereinigt und eingelegt: Völker aller Standorte antippen, dazu eine Erinnerung je Standort. */
+export function eingesetztFormular() {
+  const gruppen = [...standorte(), { id: '', name: 'Ohne Standort' }]
+    .map(ort => ({ ort, key: 'wo-' + ort.id, hier: amStandort(ort.id) }))
+    .filter(g => g.hier.length)
+    .map(g => ({ ...g, zeilen: g.hier.map(volk => ({ volk, id: neueId() })), aufgabe: neueId() }));
+
+  formularOeffnen({
+    key: 'eingesetzt',
+    titel: 'Schieber sauber eingesetzt',
+    untertitel: 'Tippe die Völker an, bei denen du den Schieber gereinigt und eingesetzt hast.',
+    werte: { kontrolle: 'In 3 Tagen' },
+    felder: [
+      ...gruppen.map(g => feld(g.key, esc(g.ort.name), 'multi', g.hier.map(volkName))),
+      feld('date', 'Datum (leer = heute)', 'date'),
+      kontrollFeld,
+    ],
+    pruefen: o => (gruppen.some(g => o[g.key]) ? '' : 'Tippe mindestens ein Volk an.'),
+    async sichern(o) {
+      const at = Date.now();
+      const date = o.date || isoDatum();
+      for (const { ort, key, zeilen, aufgabe } of gruppen) {
+        const gewaehlt = zeilen.filter(z => o[key]?.includes(volkName(z.volk)));
+        for (const { volk, id } of gewaehlt) {
+          await speichern('entries', { id, type: 'schieber', volk: volk.id, date, aktion: EINGESETZT, photos: [], at });
+        }
+        if (!gewaehlt.length || !o.kontrolle) continue;
+        const nummern = gewaehlt.map(z => z.volk.nr).join(', ');
+        const titel = `${KONTROLL_TITEL.schieber} (${ort.name}: Volk ${nummern})`;
+        await kontrolleAnlegen(aufgabe, titel, gewaehlt.length === 1 ? gewaehlt[0].volk.id : null, date, o.kontrolle);
+      }
+    },
+  });
+}
+
 /* Volk */
 
-let volkBestaetigen = 0; // Zeitpunkt des ersten Tippens auf „Endgültig löschen“
+let bestaetigung = {}; // erstes Tippen auf „Auflösen“ oder „Endgültig löschen“: {id, zeit}
+
+/** Erst das zweite Tippen innerhalb von fünf Sekunden zählt. */
+const zweimalTippen = (knopf, id, frage) => {
+  if (bestaetigung.id === id && Date.now() - bestaetigung.zeit <= 5000) {
+    bestaetigung = {};
+    return true;
+  }
+  bestaetigung = { id, zeit: Date.now() };
+  knopf.textContent = frage;
+  return false;
+};
 
 /** Fragt nach dem Verbleib. Der Verlauf und die Nummer bleiben erhalten. */
 const volkAufloesenFormular = volk =>
@@ -336,6 +387,7 @@ export function volkFormular(alt) {
         eltern: namen && verwandte.filter(([name]) => namen.includes(name)).map(([, v]) => v),
         site: daten.sites.find(s => s.name === ort)?.id || null,
         photo: photo || null,
+        pos: alt?.pos, // wird beim Verschieben an einen anderen Standort zurückgesetzt
         weg: alt?.weg ? volk.weg || alt.weg : null,
         at: alt?.at || Date.now(),
       });
@@ -343,15 +395,10 @@ export function volkFormular(alt) {
     },
     vorLoeschen(knopf) {
       if (!alt.weg) {
-        formularWechseln(() => volkAufloesenFormular(alt));
+        if (zweimalTippen(knopf, alt.id, 'Wirklich auflösen?')) formularWechseln(() => volkAufloesenFormular(alt));
         return true;
       }
-      if (Date.now() - volkBestaetigen > 5000) {
-        volkBestaetigen = Date.now();
-        knopf.textContent = 'Mit allen Einträgen löschen?';
-        return true;
-      }
-      volkBestaetigen = 0;
+      return !zweimalTippen(knopf, alt.id + '-weg', 'Mit allen Einträgen löschen?');
     },
     entfernen: volkEndgueltigLoeschen(alt),
   });
@@ -441,10 +488,32 @@ export async function volkVerschieben(id, ziel) {
     zeichnenBald();
   };
   try {
-    await stellen({ ...volk, site: ziel }, ziel);
+    await stellen({ ...volk, site: ziel, pos: null }, ziel);
     meldung(`${volkName(volk)} steht jetzt am Standort ${standortName(ziel)}`, () =>
-      stellen({ ...volkMit(id), site: volk.site || null }, standortVon(volk)),
+      stellen({ ...volkMit(id), site: volk.site || null, pos: volk.pos }, standortVon(volk)),
     );
+  } catch (fehler) {
+    meldung(fehlerText(fehler));
+  }
+}
+
+/** Setzt ein Volk auf einen anderen Platz am Standort. Steht dort eines, tauschen die beiden. */
+export async function volkUmstellen(id, platz) {
+  const volk = volkMit(id);
+  if (!volk) return;
+  const belegung = plaetze(aktiveVoelker().filter(v => standortVon(v) === standortVon(volk)));
+  const von = belegung.findIndex(v => v?.id === id);
+  if (von < 0 || von === platz) return;
+  const vorher = belegung.filter(Boolean);
+  const anderes = belegung[platz];
+  [belegung[von], belegung[platz]] = [anderes, belegung[von]];
+  try {
+    for (const [pos, v] of belegung.entries()) {
+      if (v && v.pos !== pos) await speichern('colonies', { ...v, pos });
+    }
+    meldung(anderes ? 'Plätze getauscht' : 'Platz geändert', async () => {
+      for (const v of vorher) await speichern('colonies', v);
+    });
   } catch (fehler) {
     meldung(fehlerText(fehler));
   }
