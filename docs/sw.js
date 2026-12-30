@@ -1,5 +1,5 @@
 /* Service Worker: App ohne Internet und Fotos aus der Datenbank. build.mjs setzt Version und Dateiliste ein. */
-const VERSION = 'langestock-41d726e7ea';
+const VERSION = 'langestock-39e88ad033';
 const DATEIEN = ["./","abgleich.js","aendern.js","ansichten.js","app.js","drivefenster.js","felder.js","formular.js","formulare.js","fotos.js","geraet.js","helfer.js","icon-180.png","icon-192.png","icon-512.png","installation.js","logo.png","manifest.webmanifest","milbenkurve.js","sicherung.js","sicherungsfenster.js","speicher.js","style.css","symbole.js","tabelle.js","tastatur.js","umstellung.js","volkfoto.js","zeichnen.js","ziehen.js","zip.js","zustand.js"];
 
 self.addEventListener('install', ereignis => {

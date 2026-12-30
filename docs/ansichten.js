@@ -3,7 +3,7 @@
 import { driveHinweisHTML } from './drivefenster.js';
 import { ARTEN, GESCHAETZT } from './felder.js';
 import { fotoAdresse } from './fotos.js';
-import { datumText, esc, isoDatum, vorWann, zahlText } from './helfer.js';
+import { datumText, esc, isoDatum, terminText, vorWann, zahlText } from './helfer.js';
 import { milbenkurveHTML, spanneText } from './milbenkurve.js';
 import { sicherungHinweisHTML } from './sicherungsfenster.js';
 import { symbol } from './symbole.js';
@@ -167,7 +167,7 @@ const aufgabeHTML = (a, mitVolk) => {
   const ueberfaellig = !a.done && a.due < isoDatum();
   const angaben = [
     mitVolk ? esc(volkName(volkMit(a.volk))) : '',
-    a.due ? `<span class="${ueberfaellig ? 'late' : ''}">${a.done ? datumText(a.due) : vorWann(a.due)}</span>` : '',
+    a.due ? `<span class="${ueberfaellig ? 'late' : ''}">${a.done ? datumText(a.due) : `${terminText(a.due)} (${vorWann(a.due)})`}</span>` : '',
   ];
   return `<li class="${a.done ? 'done' : ''}">
     <button class="box ${a.done ? 'on' : ''}" data-a="tick" data-id="${esc(a.id)}" aria-pressed="${!!a.done}" aria-label="${esc(a.title)} erledigt">${a.done ? symbol('check') : ''}</button>

@@ -255,10 +255,15 @@ export function eingesetztFormular() {
     .filter(g => g.hier.length)
     .map(g => ({ ...g, zeilen: g.hier.map(volk => ({ volk, id: neueId() })), aufgabe: neueId() }));
 
+  const leer = standorte().filter(ort => !amStandort(ort.id).length).map(ort => ort.name);
+
   formularOeffnen({
     key: 'eingesetzt',
     titel: 'Schieber sauber eingesetzt',
-    untertitel: 'Tippe die Völker an, bei denen du den Schieber gereinigt und eingesetzt hast.',
+    untertitel: [
+      'Tippe die Völker an, bei denen du den Schieber gereinigt und eingesetzt hast.',
+      leer.length ? `Ohne Volk und deshalb nicht zur Wahl: ${leer.join(', ')}.` : '',
+    ].filter(Boolean).join(' '),
     werte: { kontrolle: 'In 3 Tagen' },
     felder: [
       ...gruppen.map(g => feld(g.key, esc(g.ort.name), 'multi', g.hier.map(volkName))),

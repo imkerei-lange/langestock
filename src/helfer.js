@@ -23,6 +23,10 @@ export const alsDatum = iso => {
 export const datumText = iso =>
   iso ? alsDatum(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
+/** „Sa., 2. Jan. 2027“, für Termine. */
+export const terminText = iso =>
+  alsDatum(iso).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+
 /** Datum einige Tage später, wieder als 2026-05-31. */
 export const plusTage = (iso, tage) => {
   const d = alsDatum(iso);

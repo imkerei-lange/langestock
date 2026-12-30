@@ -469,6 +469,9 @@ test('Schieber sauber eingesetzt: Völker aus zwei Standorten, Erinnerung in 3 T
   await standort(p, 'Köbach');
   await volk(p, 'C');
   await home(p);
+  await standort(p, 'Garten'); // ohne Volk
+  await home(p);
+  await p.click('#sites button >> nth=0');
   await p.click('[data-a=schieber]');
   await p.click('[data-a=eingesetzt]');
   await p.waitForFunction(() => document.querySelector('#dt')?.textContent === 'Schieber sauber eingesetzt');
@@ -496,6 +499,10 @@ test('Schieber sauber eingesetzt: Völker aus zwei Standorten, Erinnerung in 3 T
   assert.equal(tasks.length, 2);
   for (const a of tasks) assert.equal((Date.parse(a.due) - Date.parse(von('entries')[0].date)) / 864e5, 3);
   assert.ok(tasks.some(a => /Carport: Volk \d+\)/.test(a.title)) && tasks.some(a => /Köbach: Volk \d+\)/.test(a.title)));
+  await p.click('[data-h=aufgaben]');
+  await p.waitForSelector('.todo');
+  assert.match(await p.textContent('.todo'), /(Mo|Di|Mi|Do|Fr|Sa|So)\., \d+\. \S+ \d{4} \(in 3 Tagen\)/);
+  if (process.env.BILD) await p.screenshot({ path: process.env.BILD + '-aufgaben.png' });
   await p.click('[data-h=jahr]');
   await p.waitForSelector('.bilanz');
   assert.match(await p.textContent('.bilanz'), /Gemülldiagnosen0/);
