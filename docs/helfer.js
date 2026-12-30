@@ -12,8 +12,8 @@ const zweistellig = zahl => String(zahl).padStart(2, '0');
 export const isoDatum = (d = new Date()) =>
   `${d.getFullYear()}-${zweistellig(d.getMonth() + 1)}-${zweistellig(d.getDate())}`;
 
-/** Uhrzeit als 0930, für Dateinamen. */
-export const uhrzeitKurz = d => zweistellig(d.getHours()) + zweistellig(d.getMinutes());
+/** Uhrzeit als 09-30-Uhr, für Dateinamen. Doppelpunkte sind dort nicht erlaubt. */
+export const uhrzeitKurz = d => `${zweistellig(d.getHours())}-${zweistellig(d.getMinutes())}-Uhr`;
 
 export const alsDatum = iso => {
   const [jahr, monat, tag] = String(iso).split('-').map(Number);

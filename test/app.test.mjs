@@ -13,7 +13,7 @@ const volk=async(p,n,foto)=>{await home(p);await p.click('.free:not(.blank) butt
 const ernte=async(p,kg)=>{await p.click('[data-t=ernte]');await p.fill('#f-kg',kg);await save(p)};
 const namen=p=>p.$$eval('#home .cell:not(.free) em',L=>L.map(e=>e.textContent));
 const eintraege=async p=>{await home(p);await p.waitForTimeout(100);return p.locator('#main .log li').count()};
-let nr=0;const sichern=async p=>{await home(p);await p.click('.back [data-ls=open]');await p.waitForSelector('[data-ls=save]:not([disabled])');const[d]=await Promise.all([p.waitForEvent('download'),p.click('[data-ls=save]')]);const f=join(TMP,`s${++nr}.zip`);await d.saveAs(f);await p.click('#lsd .bar1 button');return f};
+let nr=0;const sichern=async p=>{await home(p);await p.click('.back [data-ls=open]');await p.waitForSelector('[data-ls=save]:not([disabled])');const[d]=await Promise.all([p.waitForEvent('download'),p.click('[data-ls=save]')]);assert.match(d.suggestedFilename(),/^LangeStock_\d{4}-\d\d-\d\d_\d\d-\d\d-Uhr_Sicherung\.zip$/);const f=join(TMP,`s${++nr}.zip`);await d.saveAs(f);await p.click('#lsd .bar1 button');return f};
 const einlesen=async(p,f,ersetzen)=>{await home(p);await p.click('.back [data-ls=open]');await p.setInputFiles('#ls-file',f);await p.waitForSelector('[data-ls=merge]');if(ersetzen){await p.click('[data-ls=all]');await p.click('[data-ls=all]')}else await p.click('[data-ls=merge]');await p.waitForFunction(()=>/übernommen|aktuell/.test(document.querySelector('#ls2').textContent));await p.click('#lsd .bar1 button');await p.waitForTimeout(150)};
 
 test('läuft ohne Internet, mit Fotos und ohne fremde Adressen',async()=>{const p=await device();await standort(p,'Dach');await volk(p,'Emma',true);

@@ -26,7 +26,7 @@ export async function sicherungErstellen() {
     ...fotos.filter(f => f.buf).map(f => [`Fotos/${f.id}.jpg`, new Uint8Array(f.buf)]),
   ]);
 
-  const name = `LangeStock_Sicherung_${isoDatum(jetzt)}_${uhrzeitKurz(jetzt)}.zip`;
+  const name = `LangeStock_${isoDatum(jetzt)}_${uhrzeitKurz(jetzt)}_Sicherung.zip`;
   return {
     stand: Math.max(0, ...docs.map(z => z.m)),
     datei: new File(teile, name, { type: 'application/zip' }),

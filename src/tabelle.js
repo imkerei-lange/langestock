@@ -3,7 +3,7 @@
 import { meldung } from './aendern.js';
 import { ARTEN, alleFelder } from './felder.js';
 import { dateiUebergeben } from './geraet.js';
-import { alsDatum } from './helfer.js';
+import { alsDatum, isoDatum } from './helfer.js';
 import { eintraegeVon, eintragDatum, eintragVolkName, tagBekannt, ui } from './zustand.js';
 
 const BOM = '\ufeff'; // damit Excel die Umlaute erkennt
@@ -48,7 +48,7 @@ export async function tabelleAusgeben(art) {
     .reverse();
   if (art && !eintraege.length) return meldung(`Keine Behandlungen in ${ui.jahr}`);
 
-  const name = art ? `LangeStock_Behandlungen_${ui.jahr}.csv` : `LangeStock_${ui.jahr}.csv`;
+  const name = `LangeStock_${isoDatum()}_${art ? 'Behandlungen' : 'Eintraege'}-${ui.jahr}.csv`;
   try {
     await dateiUebergeben(new File([tabelleText(eintraege)], name, { type: 'text/csv' }));
   } catch (fehler) {
