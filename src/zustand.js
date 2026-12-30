@@ -1,6 +1,7 @@
 /* Was die App gerade weiß: geladene Daten, Stand der Oberfläche und Abfragen darauf */
 
-import { isoDatum, merker } from './helfer.js';
+import { DATUM_UNBEKANNT, NUR_MONAT } from './felder.js';
+import { alsDatum, datumText, isoDatum, merker, vorWann } from './helfer.js';
 
 export const MAX_VOELKER = 10;
 
@@ -49,6 +50,23 @@ export const eintraegeVon = id =>
   daten.entries
     .filter(e => !id || e.volk === id)
     .sort((a, b) => String(b.date).localeCompare(a.date) || (b.at || 0) - (a.at || 0));
+/** Nachträge, bei denen das Volk noch offen ist. */
+export const eintraegeOhneVolk = () => eintraegeVon().filter(e => !e.volk);
+export const eintragVolkName = e => (e.volk ? volkName(volkMit(e.volk)) : 'Noch ohne Volk');
+
+const monatText = iso => alsDatum(iso).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+export const tagBekannt = e => e.dateart !== NUR_MONAT && e.dateart !== DATUM_UNBEKANNT;
+/** Datum eines Eintrags, ohne einen Tag vorzutäuschen, den niemand kennt. */
+export const eintragDatum = e => {
+  if (e.dateart === DATUM_UNBEKANNT) return 'Datum unbekannt';
+  return e.dateart === NUR_MONAT ? monatText(e.date) + ', Tag unbekannt' : datumText(e.date);
+};
+/** „vor 5 Tagen“, bei ungenauem Datum der Monat. */
+export const eintragWann = e => {
+  if (e.dateart === DATUM_UNBEKANNT) return 'unbekannt';
+  return e.dateart === NUR_MONAT ? monatText(e.date) : vorWann(e.date);
+};
+
 export const eintragMit = id => daten.entries.find(e => e.id === id);
 
 /** Zählt ein Feld über alle Einträge einer Art zusammen, auf Wunsch nur für eine Einheit. */

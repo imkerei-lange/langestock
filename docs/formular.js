@@ -4,7 +4,7 @@
  */
 
 import { fehlerText, fotosAufraeumen, meldung, mitZeitlimit } from './aendern.js';
-import { alleFelder } from './felder.js';
+import { GESCHAETZT, alleFelder } from './felder.js';
 import { fotoAdresse, verkleinern } from './fotos.js';
 import { $, esc, merker, zahlLesen } from './helfer.js';
 import { fotoSpeichern } from './speicher.js';
@@ -23,7 +23,7 @@ const fenster = $('#dlg');
  *   loeschText  Beschriftung des Löschknopfs
  *   zusatz      weiteres HTML am Ende
  *   pruefen(o)  gibt einen Fehlertext zurück oder nichts
- *   sichern(o, fotoIds)
+ *   sichern(o, fotoIds, fotoGruppen)  fotoGruppen: ids je Feld vom Typ „fotos“
  *   entfernen(knopf)
  * Dazu kommen intern: fotos, entfernteFotos, beschaeftigt, laedtFotos, geaendert, fertig
  */
@@ -63,20 +63,25 @@ const eingabeHTML = ({ key, name, typ, auswahl }, wert) => {
   }
 };
 
+/** Fotoauswahl. Mit `gruppe` gehören die Bilder zu einem eigenen Feld, etwa einem Volk. */
+const fotowahlHTML = (name, einFoto, gruppe = '') => {
+  const id = 'f-files' + (gruppe && '-' + gruppe);
+  return `<div class="f">
+    <span>${name}</span>
+    <div class="pics" data-pics="${gruppe}" ${gruppe ? '' : 'id="pics"'}></div>
+    <label class="sec wahl" for="${id}">Foto aufnehmen oder auswählen</label>
+    <input type="file" id="${id}" data-fotos="${gruppe}" accept="image/*" ${einFoto ? '' : 'multiple'} style="position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0">
+  </div>`;
+};
+
 const feldHTML = feld => {
   if (Array.isArray(feld)) return `<div class="two">${feld.map(feldHTML).join('')}</div>`;
   if (feld.typ === 'titel') return `<h3 class="zwischen">${esc(feld.name)}</h3>`;
+  if (feld.typ === 'fotos') return fotowahlHTML(feld.name, false, feld.key);
   const wert = formular.werte[feld.key];
   if (feld.typ === 'one' || feld.typ === 'multi') return auswahlHTML(feld, wert);
   return `<div class="f" data-f="${feld.key}"><label for="f-${feld.key}">${feld.name}</label>${eingabeHTML(feld, wert)}</div>`;
 };
-
-const fotowahlHTML = einFoto => `<div class="f">
-    <span>${einFoto || 'Fotos'}</span>
-    <div class="pics" id="pics"></div>
-    <label class="sec wahl" for="f-files">Foto aufnehmen oder auswählen</label>
-    <input type="file" id="f-files" accept="image/*" ${einFoto ? '' : 'multiple'} style="position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0">
-  </div>`;
 
 const ENTWURF_HINWEIS =
   '<div class="empty head"><span>Dein angefangener Entwurf</span><button type="button" data-a="nodraft" class="del">Verwerfen</button></div>';
@@ -87,7 +92,7 @@ const formularHTML = (f, ausEntwurf) => `<form novalidate>
       ${f.untertitel ? `<p class="mute">${esc(f.untertitel)}</p>` : ''}
       ${ausEntwurf ? ENTWURF_HINWEIS : ''}
       ${f.felder.map(feldHTML).join('')}
-      ${f.mitFotos ? fotowahlHTML(f.einFoto) : ''}
+      ${f.mitFotos ? fotowahlHTML(f.einFoto || 'Fotos', f.einFoto) : ''}
       ${f.zusatz || ''}
     </div>
     <div class="foot">
@@ -101,11 +106,11 @@ export function formularOeffnen(angaben) {
   formular = {
     ...angaben,
     werte: { ...angaben.werte, ...(entwurf || {}), ...angaben.vorgabe },
-    fotos: (angaben.fotoIds || []).map(id => ({ id, url: fotoAdresse(id) })),
+    fotos: (angaben.fotoIds || []).map(id => ({ id, url: fotoAdresse(id), gruppe: '' })),
     entfernteFotos: [],
   };
   fenster.innerHTML = formularHTML(formular, entwurf);
-  varroaFelderAnpassen();
+  felderAnpassen();
   fotosZeichnen();
   fenster.showModal();
   $('.body').scrollTop = 0;
@@ -128,7 +133,9 @@ export const formularSchliessen = () => {
 };
 
 /* Liegetage gibt es nur bei der Windel, die Bienenprobe nur bei den anderen Methoden. */
-const varroaFelderAnpassen = () => {
+const felderAnpassen = () => {
+  const bis = $('[data-f=milbenbis]');
+  if (bis) bis.hidden = formular.werte.messart !== GESCHAETZT;
   if (formular.art !== 'varroa') return;
   const { methode } = formular.werte;
   $('[data-f=tage]').hidden = methode !== 'Windel';
@@ -165,7 +172,7 @@ export const auswahlTippen = ({ k: key, x: wert, m: typ }, knopf) => {
   knopf.parentNode
     .querySelectorAll('button')
     .forEach(b => b.setAttribute('aria-pressed', gewaehlt(b.dataset.x)));
-  varroaFelderAnpassen();
+  felderAnpassen();
   formular.geaendert = true;
   entwurfMerken();
 };
@@ -199,18 +206,17 @@ fenster.addEventListener('cancel', ereignis => {
   if (formular?.beschaeftigt) ereignis.preventDefault();
 });
 
-/* Fotos: {id, url} für gespeicherte, {blob, url} für neu gewählte */
+/* Fotos: {id, url, gruppe} für gespeicherte, {blob, url, gruppe} für neu gewählte */
 
 const fotosZeichnen = () => {
-  const leiste = $('#pics');
-  if (!leiste) return;
-  leiste.hidden = !formular.fotos.length;
-  leiste.innerHTML = formular.fotos
-    .map(
-      (foto, i) =>
-        `<div class="th"><img alt="Foto ${i + 1}" src="${esc(foto.url)}"><button type="button" data-a="unpic" data-i="${i}" aria-label="Foto ${i + 1} entfernen"><span>×</span></button></div>`,
-    )
-    .join('');
+  const bild = (foto, i) =>
+    `<div class="th"><img alt="Foto ${i + 1}" src="${esc(foto.url)}"><button type="button" data-a="unpic" data-i="${i}" aria-label="Foto ${i + 1} entfernen"><span>×</span></button></div>`;
+  for (const leiste of fenster.querySelectorAll('[data-pics]')) {
+    leiste.innerHTML = formular.fotos
+      .map((foto, i) => (foto.gruppe === leiste.dataset.pics ? bild(foto, i) : ''))
+      .join('');
+    leiste.hidden = !leiste.firstChild;
+  }
 };
 
 const fotosHerausnehmen = (start, anzahl) => {
@@ -225,7 +231,8 @@ export const fotoEntfernen = nummer => {
 };
 
 fenster.addEventListener('change', async ereignis => {
-  if (ereignis.target.id !== 'f-files') return;
+  const gruppe = ereignis.target.dataset.fotos;
+  if (gruppe === undefined) return;
   const dieses = formular; // kann während des Verkleinerns geschlossen werden
   const dateien = [...ereignis.target.files];
   ereignis.target.value = '';
@@ -236,7 +243,7 @@ fenster.addEventListener('change', async ereignis => {
       const blob = await verkleinern(datei);
       if (formular !== dieses) return;
       if (dieses.einFoto) fotosHerausnehmen(0, dieses.fotos.length);
-      dieses.fotos.push({ blob, url: URL.createObjectURL(blob) });
+      dieses.fotos.push({ blob, url: URL.createObjectURL(blob), gruppe });
       fotosZeichnen();
     } catch {
       if (formular === dieses) {
@@ -298,7 +305,9 @@ fenster.addEventListener('submit', async ereignis => {
   try {
     await neueFotosSpeichern(dieses.fotos, beschriften);
     beschriften('Speichert …');
-    await dieses.sichern(werte, dieses.fotos.map(foto => foto.id));
+    const gruppen = {};
+    for (const { id, gruppe } of dieses.fotos) (gruppen[gruppe] ??= []).push(id);
+    await dieses.sichern(werte, dieses.fotos.map(foto => foto.id), gruppen);
     dieses.werte = {};
     merker.setzen(dieses.key, null);
     fotosAufraeumen(dieses.entfernteFotos);

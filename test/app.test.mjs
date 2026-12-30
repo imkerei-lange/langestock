@@ -176,3 +176,127 @@ test('Google Drive gleicht zwei Geräte ab, mit Fotos, Löschungen und ohne Netz
   await a.context().close();
   await b.context().close();
 });
+
+const inhalt = p =>
+  p.evaluate(
+    () =>
+      new Promise(ok => {
+        const anfrage = indexedDB.open('langestock');
+        anfrage.onsuccess = () => {
+          const alle = anfrage.result.transaction('docs').objectStore('docs').getAll();
+          alle.onsuccess = () => ok(alle.result.filter(z => z.d).map(z => ({ k: z.k, ...z.d })));
+        };
+      }),
+  );
+
+test('Schieberfotos, Milbenkurve und Nachkontrolle gehören zum richtigen Volk', async () => {
+  const p = await device();
+  await standort(p, 'Carport');
+  await volk(p, 'Links');
+  await volk(p, 'Rechts');
+  for (const [datum, milben] of [['2026-10-01', '40'], ['2026-10-20', '8']]) {
+    await home(p);
+    await p.click('[data-a=schieber]');
+    await p.fill('#f-date', datum);
+    await p.fill('#f-tage', '4');
+    await p.locator('#dlg input[id^=f-milben]').nth(1).fill(milben);
+    await p.locator('#dlg input[type=file]').nth(1).setInputFiles(FOTO);
+    await p.waitForSelector('.th');
+    await p.locator('#dlg input[type=file]').nth(0).setInputFiles([FOTO, FOTO]);
+    await p.waitForFunction(() => document.querySelectorAll('.th').length === 3);
+    await p.click('#dlg [data-k=kontrolle] >> text=In 1 Woche');
+    await save(p);
+  }
+  const docs = await inhalt(p);
+  const id = name => docs.find(d => d.name === name).k.split('/')[1];
+  const von = name => docs.filter(d => d.type === 'schieber' && d.volk === id(name));
+  assert.deepEqual(von('Links').map(e => [e.photos.length, e.milben]), [[2, undefined], [2, undefined]]); // nur Fotos
+  assert.deepEqual(von('Rechts').map(e => [e.photos.length, e.milben]).sort(), [[1, 40], [1, 8]]);
+  assert.deepEqual(docs.filter(d => d.k.startsWith('tasks/')).map(d => d.due).sort(), ['2026-10-08', '2026-10-27']);
+
+  await p.click('.cell button >> nth=1');
+  assert.match(await p.textContent('#kurvenwert'), /20\. Okt.*2 Milben\/Tag \(8 in 4 Tagen\)/);
+  await p.locator('.kurve g').nth(0).click();
+  assert.match(await p.textContent('#kurvenwert'), /10 Milben\/Tag/);
+  assert.equal(await p.locator('.galerie img').count(), 2);
+  await p.goto(URL_ + '#volk-' + id('Links'));
+  await p.waitForTimeout(200);
+  assert.equal(await p.locator('.kurve').count(), 0); // ohne Zählung keine Kurve
+  assert.equal(await p.locator('.galerie img').count(), 4);
+  assert.deepEqual(p.fehler, []);
+  await p.context().close();
+});
+
+test('Foto am Volk kommt auf die Kachel, Herkunft verknüpft beide Völker', async () => {
+  const p = await device();
+  await standort(p, 'Carport');
+  await volk(p, 'Mutter');
+  await volk(p, 'Ableger');
+  await p.click('[data-a=editv]');
+  await p.click('#dlg [data-k=eltern]');
+  await save(p);
+  assert.match(await p.textContent('.stamm'), /Stammt ab von.*Mutter/s);
+  const [wahl] = await Promise.all([p.waitForEvent('filechooser'), p.click('[data-a=volkfoto]')]);
+  await wahl.setFiles(FOTO);
+  await p.waitForSelector('.galerie img');
+  await p.waitForSelector('#home .cell .pic img', { state: 'attached' });
+  // Weiteres Bearbeiten darf Herkunft und Bild nicht verlieren.
+  await p.click('[data-a=editv]');
+  await p.fill('#f-ort', 'links');
+  await save(p);
+  const docs = await inhalt(p);
+  const kind = docs.find(d => d.name === 'Ableger');
+  assert.deepEqual(kind.eltern, [docs.find(d => d.name === 'Mutter').k.split('/')[1]]);
+  assert.ok(kind.photo);
+  await p.click('.stamm button');
+  await p.waitForFunction(() => /Mutter/.test(document.querySelector('.volk h2').textContent));
+  assert.match(await p.textContent('.stamm'), /Daraus gebildet.*Ableger/s);
+  assert.equal(await p.locator('.galerie').count(), 0); // das Foto gehört nur zum Ableger
+  assert.deepEqual(p.fehler, []);
+  await p.context().close();
+});
+
+test('Schieber-Nachtrag ohne Volk: Schätzung, ungenaues Datum, spätere Zuordnung', async () => {
+  const p = await device();
+  await standort(p, 'Carport');
+  await volk(p, 'Lebt');
+  await volk(p, 'Tot');
+  await p.click('[data-a=editv]');
+  await p.click('[data-a=rm]');
+  await p.click('[data-a=rm]');
+  await p.waitForSelector('#dlg:not([open])', { state: 'attached' });
+  await home(p);
+  await p.click('#home [data-t=schieber]');
+  assert.equal(await p.isVisible('#f-milbenbis'), false); // Obergrenze nur bei Schätzungen
+  await p.fill('#f-date', '2026-10-01');
+  await p.click('#dlg [data-k=dateart] >> text=Nur Monat bekannt');
+  await p.fill('#f-milben', '30');
+  await p.fill('#f-tage', '4');
+  await p.click('#dlg [data-k=messart] >> text=Geschätzt');
+  await p.fill('#f-milbenbis', '20');
+  await p.click('#dlg .pri');
+  assert.match(await p.textContent('#dlg .err'), /mindestens so hoch/);
+  await p.fill('#f-milbenbis', '40');
+  await p.fill('#f-vermutung', 'vielleicht brutfrei');
+  await p.setInputFiles('#f-files', FOTO);
+  await p.waitForSelector('.th');
+  await save(p);
+
+  await p.click('[data-h=offen]');
+  const text = await p.textContent('#main .log li');
+  assert.match(text, /Noch ohne Volk, Oktober 2026, Tag unbekannt/);
+  assert.match(text, /7,5–10 Milben\/Tag \(geschätzt\)/);
+  assert.match(text, /Vermutung: vielleicht brutfrei/);
+  await p.click('.waehlen');
+  await p.click('#dlg [data-k=fuervolk] >> text=Tot'); // auch ein aufgelöstes Volk
+  await save(p);
+  await p.waitForFunction(() => /Alles ist einem Volk zugeordnet/.test(document.querySelector('#main').textContent));
+
+  const docs = await inhalt(p);
+  const eintrag = docs.find(d => d.type === 'schieber');
+  assert.equal(eintrag.volk, docs.find(d => d.name === 'Tot').k.split('/')[1]);
+  assert.deepEqual([eintrag.milben, eintrag.milbenbis, eintrag.messart, eintrag.photos.length], [30, 40, 'Geschätzt', 1]);
+  assert.equal(eintrag.brutstatus, undefined); // eine Vermutung wird nie zum bestätigten Status
+  assert.deepEqual(p.fehler, []);
+  await p.context().close();
+});

@@ -27,6 +27,7 @@ import { SAMMLUNGEN, beobachten } from './speicher.js';
 import { tabelleAusgeben } from './tabelle.js';
 import { zeichnen, zeichnenBald } from './zeichnen.js';
 import './tastatur.js';
+import { volkFotoWaehlen } from './volkfoto.js';
 import './ziehen.js';
 import {
   VERLAUF_SCHRITT,
@@ -125,8 +126,13 @@ const AKTIONEN = {
   pv: d => fotoBlaettern(+d.d),
   vclose: () => $('#view').close(),
   tile: alsKachelbild,
+  volkfoto: d => volkFotoWaehlen(d.v),
 
   // Sonstiges
+  punkt: (d, punkt) => {
+    $('#kurvenwert').textContent = d.x;
+    punkt.parentNode.querySelectorAll('g').forEach(g => g.classList.toggle('an', g === punkt));
+  },
   tick: aufgabeAbhaken,
   csv: () => tabelleAusgeben(),
   csvb: () => tabelleAusgeben('behandlung'),

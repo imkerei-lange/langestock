@@ -4,7 +4,7 @@ import { meldung } from './aendern.js';
 import { ARTEN, alleFelder } from './felder.js';
 import { dateiUebergeben } from './geraet.js';
 import { alsDatum } from './helfer.js';
-import { eintraegeVon, ui, volkMit, volkName } from './zustand.js';
+import { eintraegeVon, eintragDatum, eintragVolkName, tagBekannt, ui } from './zustand.js';
 
 const BOM = '\ufeff'; // damit Excel die Umlaute erkennt
 
@@ -31,8 +31,8 @@ function tabelleText(eintraege) {
 
   const kopf = ['Datum', 'Volk', 'Art', ...spalten.map(s => s.feld.name), 'Notiz', 'Fotos'];
   const zeilen = eintraege.map(e => [
-    tag(e.date),
-    volkName(volkMit(e.volk)),
+    tagBekannt(e) ? tag(e.date) : eintragDatum(e),
+    eintragVolkName(e),
     ARTEN[e.type].name,
     ...spalten.map(s => (s.art === e.type ? feldwert(e, s.feld) : '')),
     e.note,

@@ -1,6 +1,6 @@
 /* Setzt die passende Ansicht in die Seite. Die Adresse hinter # bestimmt, welche. */
 
-import { aufgabenHTML, jahrHTML, letzteEintraegeHTML, uebersichtHTML, volkHTML } from './ansichten.js';
+import { aufgabenHTML, jahrHTML, letzteEintraegeHTML, ohneVolkHTML, uebersichtHTML, volkHTML } from './ansichten.js';
 import { $, esc } from './helfer.js';
 import { symbol } from './symbole.js';
 import { faelligeAufgaben, standortVon, ui, volkMit, waehleStandort } from './zustand.js';
@@ -11,16 +11,16 @@ const BEREICHE = [
   ['jahr', 'Jahr', 'year'],
 ];
 
-/** Aktuelle Ansicht: {ansicht: 'voelker' | 'volk' | 'aufgaben' | 'jahr', id} */
+/** Aktuelle Ansicht: {ansicht: 'voelker' | 'volk' | 'offen' | 'aufgaben' | 'jahr', id} */
 export function aktuelleAnsicht() {
   const adresse = location.hash.slice(1);
   if (adresse.startsWith('volk-')) return { ansicht: 'volk', id: adresse.slice(5) };
-  return { ansicht: ['aufgaben', 'jahr'].includes(adresse) ? adresse : 'voelker' };
+  return { ansicht: ['aufgaben', 'jahr', 'offen'].includes(adresse) ? adresse : 'voelker' };
 }
 
 const navigationHTML = ansicht => {
   const faellig = faelligeAufgaben().length;
-  const gewaehlt = ansicht === 'volk' ? 'voelker' : ansicht;
+  const gewaehlt = ['volk', 'offen'].includes(ansicht) ? 'voelker' : ansicht;
   return BEREICHE.map(
     ([key, name, bild]) =>
       `<button data-a="go" data-h="${key}" ${key === gewaehlt ? 'aria-current="page"' : ''}>${symbol(bild)}${name}${key === 'aufgaben' && faellig ? `<b>${faellig}</b>` : ''}</button>`,
@@ -41,7 +41,7 @@ const standortMitnehmen = (ansicht, id) => {
   if (!volk.weg) waehleStandort(standortVon(volk));
 };
 
-const HAUPTTEIL = { volk: volkHTML, jahr: jahrHTML, aufgaben: aufgabenHTML, voelker: letzteEintraegeHTML };
+const HAUPTTEIL = { volk: volkHTML, jahr: jahrHTML, aufgaben: aufgabenHTML, offen: ohneVolkHTML, voelker: letzteEintraegeHTML };
 
 /** Zeichnet sofort. */
 export function zeichnen() {

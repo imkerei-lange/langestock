@@ -15,6 +15,21 @@ export const feld = (key, name, typ, auswahl) => ({ key, name, typ, auswahl });
 /** Löst nebeneinanderstehende Felder in eine einfache Liste auf. */
 export const alleFelder = felder => felder.flat();
 
+/** Getrennt von der Notiz, damit Beobachtung und Deutung nicht verschwimmen. */
+const VERMUTUNG = feld('vermutung', 'Vermutung (nicht bestätigt)', 'area');
+
+/** Schätzungen bleiben als solche erkennbar. `milbenbis` gibt es nur bei „Geschätzt“. */
+export const GESCHAETZT = 'Geschätzt';
+const MESSART = [
+  feld('messart', 'Wie sicher ist die Zahl?', 'one', ['Genau gezählt', GESCHAETZT]),
+  feld('milbenbis', 'Geschätzt bis höchstens', 'step'),
+];
+
+/** Für Nachträge: Das Datum im Eintrag dient dann nur zum Einsortieren. */
+export const NUR_MONAT = 'Nur Monat bekannt';
+export const DATUM_UNBEKANNT = 'Unbekannt';
+export const DATUM_FELD = feld('dateart', 'Wie genau ist das Datum?', 'one', ['Tag genau', NUR_MONAT, DATUM_UNBEKANNT]);
+
 export const ARTEN = {
   durchsicht: {
     name: 'Durchsicht',
@@ -22,7 +37,10 @@ export const ARTEN = {
       feld('gesehen', 'Gesehen', 'multi', ['Königin', 'Stifte', 'Offene Brut', 'Verdeckelte Brut']),
       feld('wz', 'Weiselzellen', 'one', ['Keine', 'Spielnäpfchen', 'Schwarmzellen', 'Nachschaffung']),
       [feld('besetzt', 'Besetzte Waben', 'step'), feld('brut', 'Brutwaben', 'step')],
-      feld('futter', 'Futtervorrat', 'one', ['Knapp', 'Ausreichend', 'Reichlich']),
+      feld('gassen', 'Besetzte Wabengassen', 'step'),
+      feld('staerke', 'Volksstärke', 'one', ['Schwach', 'Normal', 'Stark', 'Sehr stark']),
+      feld('brutstatus', 'Brutstatus', 'one', ['Brut vorhanden', 'Brutfrei (bestätigt)', 'Brutfrei (vermutet)', 'Unbekannt']),
+      feld('futter', 'Futtervorrat', 'one', ['Knapp', 'Ausreichend', 'Reichlich', 'Unbekannt']),
       feld('sanft', 'Sanftmut (4 = sehr gut)', 'one', ['1', '2', '3', '4']),
       feld('sitz', 'Wabensitz (4 = sehr gut)', 'one', ['1', '2', '3', '4']),
       feld('arbeit', 'Erledigt', 'multi', [
@@ -35,6 +53,7 @@ export const ARTEN = {
         'Ableger gebildet',
         'Windel eingelegt',
       ]),
+      VERMUTUNG,
     ],
   },
   varroa: {
@@ -46,18 +65,21 @@ export const ARTEN = {
         feld('tage', 'Liegetage der Windel', 'step'),
         feld('gramm', 'Bienenprobe in Gramm', 'num'),
       ],
+      ...MESSART,
+      VERMUTUNG,
     ],
     pflicht: ['methode', 'milben'],
   },
   schieber: {
     name: 'Schieber',
-    felder: [[feld('milben', 'Milben gezählt', 'step'), feld('tage', 'Liegetage', 'step')]],
+    felder: [[feld('milben', 'Milben gezählt', 'step'), feld('tage', 'Liegetage', 'step')], ...MESSART, VERMUTUNG],
   },
   behandlung: {
     name: 'Behandlung',
     felder: [
-      feld('mittel', 'Mittel', 'list', ['Ameisensäure', 'Oxalsäure', 'Milchsäure', 'Thymol']),
-      feld('art', 'Anwendung', 'one', ['Träufeln', 'Sprühen', 'Verdunsten', 'Streifen']),
+      feld('mittel', 'Mittel', 'list', ['Formicpro', 'Varroxal', 'Ameisensäure', 'Oxalsäure', 'Milchsäure', 'Thymol']),
+      feld('wirkstoff', 'Wirkstoff', 'one', ['Ameisensäure', 'Oxalsäure', 'Milchsäure', 'Thymol']),
+      feld('art', 'Anwendung', 'one', ['Träufeln', 'Sprühen', 'Verdunsten', 'Verdampfen', 'Streifen']),
       [feld('menge', 'Dosis', 'text'), feld('bis', 'Behandlung bis', 'date')],
       [feld('charge', 'Chargen-Nr.', 'text'), feld('warte', 'Wartezeit in Tagen', 'num')],
     ],

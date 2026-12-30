@@ -130,6 +130,36 @@ dt{font-size:13px}
 dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1.5px #fffc;vertical-align:-1px;margin:0 7px 0 2px}
 
+.bemerkung{white-space:pre-line}
+.stamm{display:grid;gap:2px}
+.stamm p{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;font-size:14px}
+.stamm span{color:#f0dcb4;margin-right:4px}
+.stamm button{margin:0;padding:0 8px;text-decoration:underline;text-underline-offset:3px}
+
+/* Fotos eines Volks */
+.galerie{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.galerie button{position:relative;padding:0;aspect-ratio:1;overflow:hidden;border-radius:10px;background:var(--soft)}
+.galerie img{width:100%;height:100%;object-fit:cover;display:block}
+.galerie span{position:absolute;inset:auto 0 0;padding:14px 8px 5px;text-align:left;font-size:12px;color:#fff;background:linear-gradient(#0000,#1a0d04c0)}
+
+/* Milbenkurve */
+.kurve{margin:0;max-width:560px;display:grid;gap:4px}
+.kurve svg{width:100%;height:auto;display:block;overflow:visible}
+.kurve text{font-size:11px;fill:var(--mute)}
+.kurve .netz{stroke:var(--line);stroke-width:1}
+.kurve .beh{stroke:var(--mute);stroke-width:1.2;stroke-dasharray:4 3}
+.kurve polyline{fill:none;stroke:light-dark(#6b3e1c,#fcd20a);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.kurve .pkt{fill:light-dark(#6b3e1c,#fcd20a);stroke:var(--bg);stroke-width:2}
+.kurve .an .pkt{r:7px;fill:var(--honey);stroke:light-dark(#6b3e1c,#fff)}
+.kurve .ca .pkt{fill:var(--bg);stroke:light-dark(#6b3e1c,#fcd20a)}
+.kurve .spanne{stroke:light-dark(#6b3e1c,#fcd20a);stroke-width:2;opacity:.45}
+.kurve .ziel{fill:transparent}
+.kurve g{cursor:pointer}
+.kurve figcaption p:first-child{font-weight:600}
+.waehlen{margin:6px 0 0 -4px}
+.vermutung{color:var(--mute);font-style:italic}
+.vermutung b{font-weight:600}
+
 /* Neuer Eintrag: Symbole in kleinen Waben */
 .quick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 2px;margin-top:6px}
 .quick button{min-height:78px;padding:4px 0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;font-weight:500;font-size:13px;line-height:1.2}

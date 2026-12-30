@@ -23,6 +23,13 @@ export const alsDatum = iso => {
 export const datumText = iso =>
   iso ? alsDatum(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
+/** Datum einige Tage später, wieder als 2026-05-31. */
+export const plusTage = (iso, tage) => {
+  const d = alsDatum(iso);
+  d.setDate(d.getDate() + tage);
+  return isoDatum(d);
+};
+
 const tageSeit = iso => Math.round((alsDatum(isoDatum()) - alsDatum(iso)) / 864e5);
 
 /** „heute“, „vor 5 Tagen“, „in 3 Tagen“ … */

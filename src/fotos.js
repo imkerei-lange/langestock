@@ -1,8 +1,8 @@
 /* Fotos: Adresse, Verkleinern, große Ansicht */
 
-import { $, datumText, esc } from './helfer.js';
+import { $, esc } from './helfer.js';
 import { fotoLesen } from './speicher.js';
-import { volkMit, volkName } from './zustand.js';
+import { eintragDatum, eintragVolkName } from './zustand.js';
 
 const MAX_KANTE = 1600;
 const QUALITAET = 0.82;
@@ -56,9 +56,9 @@ export function fotosZeigen(eintrag, start) {
   );
   const fenster = $('#view');
   fenster.innerHTML = `<div class="vb">
-      <p>${esc(volkName(volkMit(eintrag.volk)))}, ${datumText(eintrag.date)}</p>
+      <p>${esc(eintragVolkName(eintrag))}, ${eintragDatum(eintrag)}</p>
       ${fotos.length > 1 ? blaettern : ''}
-      <button data-a="tile" data-id="${esc(eintrag.id)}">Als Kachelbild</button>
+      ${eintrag.volk ? `<button data-a="tile" data-id="${esc(eintrag.id)}">Als Kachelbild</button>` : ''}
       <button data-a="vclose">Schließen</button>
     </div>
     <div class="stage" tabindex="0">${bilder.join('')}</div>`;

@@ -1,14 +1,15 @@
 /* Die einzelnen Formulare: Eintrag, Volk, Standort, Aufgabe */
 
 import { fehlerText, fotosAufraeumen, loeschen, meldung, speichern } from './aendern.js';
-import { ARTEN, VOLK_FELDER, feld } from './felder.js';
+import { ARTEN, DATUM_FELD, VOLK_FELDER, feld } from './felder.js';
 import { formular, formularFehler, formularOeffnen, formularSchliessen } from './formular.js';
-import { isoDatum } from './helfer.js';
+import { isoDatum, plusTage } from './helfer.js';
 import { neueId } from './speicher.js';
 import { aktuelleAnsicht, zeichnenBald } from './zeichnen.js';
 import {
   MAX_VOELKER,
   aktiveVoelker,
+  aufgeloesteVoelker,
   daten,
   eintraegeVon,
   standortName,
@@ -55,10 +56,30 @@ const koeniginUebernehmen = (volk, { ereignis, jahr, herkunft }) => {
   return { ...volk, qjahr: jahr || null, qher: herkunft || null, qmark: 'Nein' };
 };
 
-export function eintragFormular(art, volkId, alt) {
+/** Auswahl „Nachkontrolle“: legt eine Aufgabe an, die nach so vielen Tagen fällig ist. */
+const KONTROLLE = { 'In 3 Tagen': 3, 'In 1 Woche': 7, 'In 2 Wochen': 14, 'In 4 Wochen': 28 };
+const kontrollFeld = feld('kontrolle', 'An Nachkontrolle erinnern', 'one', Object.keys(KONTROLLE));
+const KONTROLL_TITEL = {
+  behandlung: 'Behandlung kontrollieren, Milben zählen',
+  schieber: 'Schieber kontrollieren',
+  varroa: 'Milben zählen',
+};
+
+const kontrolleAnlegen = (id, title, volk, date, wann) =>
+  speichern('tasks', { id, title, due: plusTage(date, KONTROLLE[wann]), volk, done: false, at: Date.now() });
+
+const OHNE_VOLK = 'Noch offen';
+
+/** Eintrag anlegen oder bearbeiten. Ohne `volkId` ist es ein Nachtrag, das Volk wählt man im Formular. */
+export function eintragFormular(art, volkId = null, alt = null) {
   const { name, felder, pflicht } = ARTEN[art];
+  const nachtrag = alt || !volkId; // dann lassen sich Volk und Genauigkeit des Datums ändern
+  const alleVoelker = verwandteZurAuswahl();
+  const volkFeld = feld('fuervolk', 'Volk', 'one', [OHNE_VOLK, ...alleVoelker.map(([v]) => v)]);
+  const bisher = alleVoelker.find(([, v]) => v === volkId)?.[0] || OHNE_VOLK;
   const id = alt?.id || neueId();
   const naechsteAufgabe = [
+    ...(KONTROLL_TITEL[art] ? [kontrollFeld] : []),
     feld('ntitle', 'Nächste Aufgabe für dieses Volk', 'text'),
     feld('ndue', 'Fällig am', 'date'),
   ];
@@ -66,15 +87,17 @@ export function eintragFormular(art, volkId, alt) {
     key: `e-${art}-${volkId}`,
     art,
     titel: name,
-    untertitel: volkName(volkMit(volkId)),
+    untertitel: volkId ? volkName(volkMit(volkId)) : 'Noch keinem Volk zugeordnet',
     alt,
     loeschText: 'Löschen',
     pflicht,
     mitFotos: true,
-    werte: alt ? fuerEingabe(alt) : {},
+    werte: { ...(alt ? fuerEingabe(alt) : {}), ...(nachtrag ? { fuervolk: bisher } : {}) },
     fotoIds: alt?.photos,
     felder: [
+      ...(nachtrag ? [volkFeld] : []),
       feld('date', alt ? 'Datum' : 'Datum (leer = heute)', 'date'),
+      ...(nachtrag ? [DATUM_FELD] : []),
       ...felder,
       feld('note', 'Notiz', 'area'),
       ...(alt ? [] : naechsteAufgabe),
@@ -82,36 +105,43 @@ export function eintragFormular(art, volkId, alt) {
     pruefen(o) {
       const fehler = art === 'koenigin' && schlupfjahrFehler(o.jahr);
       if (fehler) return fehler;
+      if (o.milbenbis != null && !(o.milbenbis >= o.milben)) {
+        return '„Geschätzt bis höchstens“ muss mindestens so hoch sein wie „Milben gezählt“.';
+      }
       if (o.ndue && !o.ntitle) return 'Bitte noch eintragen, was bis dahin zu tun ist.';
-      if (art === 'schieber' && o.milben == null && !o.note) {
-        return 'Trag die gezählten Milben oder eine Notiz ein.';
+      if (art === 'schieber' && o.milben == null && !o.note && !o.vermutung && !formular.fotos.length) {
+        return 'Trag die gezählten Milben oder eine Notiz ein oder füge ein Foto hinzu.';
       }
       if (art === 'notiz' && !o.note && !formular.fotos.length) {
         return 'Schreib eine Notiz oder füge ein Foto hinzu.';
       }
     },
-    async sichern({ ntitle, ndue, ...eintrag }, photos) {
+    async sichern({ ntitle, ndue, kontrolle, fuervolk, ...eintrag }, photos) {
+      const volk = nachtrag ? alleVoelker.find(([v]) => v === fuervolk)?.[1] || null : volkId;
+      const date = eintrag.date || alt?.date || isoDatum();
       await speichern('entries', {
         id,
         ...eintrag,
         type: art,
-        volk: volkId,
+        volk,
+        quelle: alt?.quelle,
         photos,
-        date: eintrag.date || alt?.date || isoDatum(),
+        date,
         at: alt?.at || Date.now(),
       });
+      if (kontrolle) await kontrolleAnlegen(id + '-k', KONTROLL_TITEL[art], volk, date, kontrolle);
       if (ntitle) {
         await speichern('tasks', {
           id: id + '-t',
           title: ntitle,
           due: ndue || null,
-          volk: volkId,
+          volk,
           done: false,
           at: Date.now(),
         });
       }
-      if (art === 'koenigin' && !alt) {
-        await speichern('colonies', koeniginUebernehmen(volkMit(volkId), eintrag));
+      if (art === 'koenigin' && !alt && volk) {
+        await speichern('colonies', koeniginUebernehmen(volkMit(volk), eintrag));
       }
     },
     entfernen: einfachLoeschen('entries', alt),
@@ -122,8 +152,9 @@ export function eintragFormular(art, volkId, alt) {
 export function schieberFormular(ort) {
   const zeilen = aktiveVoelker()
     .filter(v => standortVon(v) === ort.id)
-    .map(volk => ({ volk, id: neueId(), milben: 'milben-' + volk.id, note: 'note-' + volk.id }));
-  const ausgefuellt = o => zeilen.filter(z => o[z.milben] != null || o[z.note]);
+    .map(volk => ({ volk, id: neueId(), milben: 'milben-' + volk.id, note: 'note-' + volk.id, foto: 'foto-' + volk.id }));
+  const hatFoto = z => formular.fotos.some(f => f.gruppe === z.foto);
+  const ausgefuellt = o => zeilen.filter(z => o[z.milben] != null || o[z.note] || hatFoto(z));
 
   formularOeffnen({
     key: 'schieber-' + ort.id,
@@ -136,21 +167,28 @@ export function schieberFormular(ort) {
         feld('titel-' + z.volk.id, volkMitPlatz(z.volk), 'titel'),
         feld(z.note, 'Bemerkung', 'area'),
         feld(z.milben, 'Milben gezählt (optional)', 'step'),
+        feld(z.foto, 'Foto vom Schieber', 'fotos'),
       ]),
+      feld('abschluss', 'Für alle', 'titel'),
+      kontrollFeld,
     ],
     pruefen: o => (ausgefuellt(o).length ? '' : 'Trag bei mindestens einem Volk etwas ein.'),
-    async sichern(o) {
+    async sichern(o, _, gruppen) {
       const at = Date.now();
-      for (const { volk, id, milben, note } of ausgefuellt(o)) {
+      const date = o.date || isoDatum();
+      if (o.kontrolle) {
+        await kontrolleAnlegen(neueId(), `${KONTROLL_TITEL.schieber} (${ort.name})`, null, date, o.kontrolle);
+      }
+      for (const { volk, id, milben, note, foto } of ausgefuellt(o)) {
         await speichern('entries', {
           id,
           type: 'schieber',
           volk: volk.id,
-          date: o.date || isoDatum(),
+          date,
           milben: o[milben],
           tage: o[milben] == null ? undefined : o.tage,
           note: o[note],
-          photos: [],
+          photos: gruppen[foto] || [],
           at,
         });
       }
@@ -188,6 +226,18 @@ const freieNummer = () => {
   return nr;
 };
 
+/** Andere Völker als [Beschriftung, id], auch aufgelöste. Gleiche Namen bekommen eine Zählnummer. */
+const verwandteZurAuswahl = eigeneId => {
+  const gesehen = {};
+  return [...aktiveVoelker(), ...aufgeloesteVoelker()]
+    .filter(v => v.id !== eigeneId)
+    .map(v => {
+      const name = volkName(v) + (v.weg ? ' (aufgelöst)' : '');
+      gesehen[name] = (gesehen[name] || 0) + 1;
+      return [gesehen[name] > 1 ? `${name} ${gesehen[name]}` : name, v.id];
+    });
+};
+
 export function volkFormular(alt) {
   if (!alt && !daten.sites.length) return standortFormular();
   if (!alt && aktiveVoelker().length >= MAX_VOELKER) {
@@ -197,6 +247,9 @@ export function volkFormular(alt) {
   const orte = standorte().map(s => s.name);
   const wo = standortName(alt ? standortVon(alt) : ui.standort) || (alt ? '' : orte[0]);
   const [ersteZeile, ...weitere] = VOLK_FELDER;
+  const verwandte = verwandteZurAuswahl(id);
+  const eltern = verwandte.filter(([, v]) => alt?.eltern?.includes(v)).map(([name]) => name);
+  const elternFeld = feld('eltern', 'Stammt ab von (bei Ableger oder Schwarm)', 'multi', verwandte.map(([name]) => name));
 
   formularOeffnen({
     key: 'volk',
@@ -207,9 +260,14 @@ export function volkFormular(alt) {
     mitFotos: true,
     einFoto: 'Bild für die Kachel',
     fotoIds: alt?.photo ? [alt.photo] : [],
-    werte: alt ? fuerEingabe(alt) : { nr: String(freieNummer()) },
+    werte: alt ? { ...fuerEingabe(alt), eltern } : { nr: String(freieNummer()) },
     vorgabe: { wo },
-    felder: [ersteZeile, ...(orte.length ? [feld('wo', 'Standort', 'one', orte)] : []), ...weitere],
+    felder: [
+      ersteZeile,
+      ...(orte.length ? [feld('wo', 'Standort', 'one', orte)] : []),
+      ...weitere,
+      ...(verwandte.length ? [elternFeld] : []),
+    ],
     zusatz: alt?.weg ? '<button type="button" class="sec" data-a="back">Volk wieder aufnehmen</button>' : '',
     pruefen(o) {
       if (o.nr % 1 || o.nr < 1 || o.nr > 999) return 'Die Nummer bitte als ganze Zahl eingeben.';
@@ -218,10 +276,11 @@ export function volkFormular(alt) {
       }
       return schlupfjahrFehler(o.qjahr);
     },
-    async sichern({ wo: ort, ...volk }, [photo]) {
+    async sichern({ wo: ort, eltern: namen, ...volk }, [photo]) {
       await speichern('colonies', {
         id,
         ...volk,
+        eltern: namen && verwandte.filter(([name]) => namen.includes(name)).map(([, v]) => v),
         site: daten.sites.find(s => s.name === ort)?.id || null,
         photo: photo || null,
         weg: alt?.weg || null,
