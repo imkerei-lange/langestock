@@ -66,7 +66,7 @@ const eingabeHTML = ({ key, name, typ, auswahl }, wert) => {
 /** Fotoauswahl. Mit `gruppe` gehören die Bilder zu einem eigenen Feld, etwa einem Volk. */
 const fotowahlHTML = (name, einFoto, gruppe = '') => {
   const id = 'f-files' + (gruppe && '-' + gruppe);
-  return `<div class="f">
+  return `<div class="f" ${gruppe ? `data-f="${gruppe}"` : ''}>
     <span>${name}</span>
     <div class="pics" data-pics="${gruppe}" ${gruppe ? '' : 'id="pics"'}></div>
     <label class="sec wahl" for="${id}">Foto aufnehmen oder auswählen</label>
@@ -132,10 +132,20 @@ export const formularSchliessen = () => {
   if (!formular?.beschaeftigt) fenster.close();
 };
 
+/** Schließt dieses Formular und öffnet danach ein anderes. */
+export const formularWechseln = oeffnen => {
+  fenster.addEventListener('close', oeffnen, { once: true });
+  formularSchliessen();
+};
+
 /* Liegetage gibt es nur bei der Windel, die Bienenprobe nur bei den anderen Methoden. */
 const felderAnpassen = () => {
   const bis = $('[data-f=milbenbis]');
   if (bis) bis.hidden = formular.werte.messart !== GESCHAETZT;
+  // Felder mit `nurFuer` gehören zu einem Volk und erscheinen erst, wenn es ausgewählt ist.
+  for (const { key, nurFuer } of alleFelder(formular.felder)) {
+    if (nurFuer) $(`[data-f="${key}"]`).hidden = !formular.werte.voelker?.includes(nurFuer);
+  }
   if (formular.art !== 'varroa') return;
   const { methode } = formular.werte;
   $('[data-f=tage]').hidden = methode !== 'Windel';

@@ -85,8 +85,8 @@ section{display:grid;gap:12px;align-content:start}
 .cell>button::before,.cell>button::after{content:"";position:absolute;z-index:-1;clip-path:var(--wabe)}
 .cell>button::before{inset:5px;background:var(--honey)}
 .cell>button::after{inset:6.5px;background:var(--holz)}
-.cell strong{font:600 27px/1 var(--titel);position:relative}
-.cell em{font-style:normal;font-weight:600;font-size:14px;color:#fff;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cell strong{font:600 32px/1 var(--titel);position:relative}
+.cell em{font-style:normal;font-weight:600;font-size:13px;color:#fff;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cell small{font-size:12px;font-weight:500;color:#ffe99a}
 .kq{position:absolute;left:calc(100% + 5px);top:3px;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1.5px #fffc}
 .cell>button[aria-current=true]{background:var(--honey);color:var(--deep)}
@@ -111,10 +111,11 @@ section{display:grid;gap:12px;align-content:start}
 #ghost *{pointer-events:none!important}
 .tipp{text-align:center;text-wrap:balance}
 
-/* Schieber-Kontrolle */
-.schieber li{border-top:1px solid var(--line);padding:9px 0;overflow-wrap:anywhere}
-.schieber strong{font-weight:600}
-.schieber p{white-space:pre-line}
+/* Startseite: die zwei Hauptfelder */
+.haupt{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.haupt button{min-height:84px;border-radius:16px;background:var(--honey);color:var(--deep);display:grid;justify-items:center;align-content:center;gap:6px;font-size:16px;padding:0 6px}
+.haupt .ic{width:26px;height:26px}
+
 .zwischen{border-top:1px solid var(--line);padding-top:16px}
 
 /* Volk */
@@ -190,11 +191,25 @@ dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .back button{flex:none;margin-right:-4px}
 
 /* Jahr */
-.sum{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px;background:var(--honey);color:var(--deep);border-radius:16px;padding:16px;font-size:14px}
-.sum b{display:block;font:600 24px/1.2 var(--titel)}
-.yr li{border-top:1px solid var(--line);padding:12px 0;display:grid;gap:6px}
-.bar{height:6px;border-radius:3px;background:var(--soft);overflow:hidden}
-.bar i{display:block;height:100%;background:light-dark(#dba400,#fcd20a);border-radius:3px}
+.honig{background:var(--honey);color:var(--deep);border-radius:16px;padding:16px}
+.honig b{display:block;font:600 34px/1.15 var(--titel)}
+.bilanz{margin:0}
+.bilanz div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;border-top:1px solid var(--line);padding:11px 0}
+.bilanz div:first-child{border-top:0}
+.bilanz dt{color:var(--ink);font-size:16px}
+.bilanz small{display:block;color:var(--mute);font-size:14px}
+.bilanz dd{flex:none;font-size:18px}
+
+/* Völkerübersicht */
+.bestand li{border-top:1px solid var(--line)}
+.bestand button{width:100%;display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:start;text-align:left;padding:12px 0;font-weight:400;border-radius:0}
+.bestand .nr{width:44px;height:50px;display:grid;place-items:center;clip-path:var(--wabe);background:var(--holz);color:var(--honey);font:600 19px/1 var(--titel)}
+.bestand .weg{background:var(--line);color:var(--mute)}
+.bestand :is(b,em,small){display:block;overflow-wrap:anywhere}
+.bestand b{font-weight:600;font-size:16px}
+.bestand em{font-style:normal}
+.bestand small{color:var(--mute);font-size:14px}
+.bestand .ende{color:var(--red)}
 
 /* Fenster */
 dialog{border:0;padding:0;overflow:hidden;background:var(--bg);color:var(--ink);width:100%;max-width:640px;height:100%;max-height:100%;margin:0 auto}
@@ -274,7 +289,7 @@ textarea{min-height:76px;resize:vertical;display:block}
   dialog{height:auto;max-height:92vh;margin:auto;border-radius:16px;overflow:hidden}
   form{max-height:92vh}
   .quick{grid-template-columns:repeat(5,1fr)}
-  .volk dl,.sum{grid-template-columns:repeat(4,1fr)}
+  .volk dl{grid-template-columns:repeat(4,1fr)}
   #view{height:100%;max-height:100%;border-radius:0}
   #toast{bottom:28px}
 }

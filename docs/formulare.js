@@ -1,8 +1,8 @@
 /* Die einzelnen Formulare: Eintrag, Volk, Standort, Aufgabe */
 
 import { fehlerText, fotosAufraeumen, loeschen, meldung, speichern } from './aendern.js';
-import { ARTEN, DATUM_FELD, VOLK_FELDER, feld } from './felder.js';
-import { formular, formularFehler, formularOeffnen, formularSchliessen } from './formular.js';
+import { ARTEN, DATUM_FELD, ENDE_FELDER, VOLK_FELDER, feld } from './felder.js';
+import { formular, formularFehler, formularOeffnen, formularSchliessen, formularWechseln } from './formular.js';
 import { isoDatum, plusTage } from './helfer.js';
 import { neueId } from './speicher.js';
 import { aktuelleAnsicht, zeichnenBald } from './zeichnen.js';
@@ -12,6 +12,7 @@ import {
   aufgeloesteVoelker,
   daten,
   eintraegeVon,
+  naechsteNummer,
   standortName,
   standortVon,
   standorte,
@@ -61,7 +62,7 @@ const KONTROLLE = { 'In 3 Tagen': 3, 'In 1 Woche': 7, 'In 2 Wochen': 14, 'In 4 W
 const kontrollFeld = feld('kontrolle', 'An Nachkontrolle erinnern', 'one', Object.keys(KONTROLLE));
 const KONTROLL_TITEL = {
   behandlung: 'Behandlung kontrollieren, Milben zählen',
-  schieber: 'Schieber kontrollieren',
+  schieber: 'Gemüll kontrollieren',
   varroa: 'Milben zählen',
 };
 
@@ -148,6 +149,52 @@ export function eintragFormular(art, volkId = null, alt = null) {
   });
 }
 
+/** Eine Durchsicht für mehrere Völker: gemeinsame Angaben einmal, dazu je Volk Bemerkung und Fotos. */
+export function durchsichtFormular(ort) {
+  const zeilen = aktiveVoelker()
+    .filter(v => standortVon(v) === ort.id)
+    .map(volk => ({ volk, id: neueId(), name: volkName(volk), note: 'note-' + volk.id, foto: 'foto-' + volk.id }));
+
+  formularOeffnen({
+    key: 'durchsicht-' + ort.id,
+    titel: 'Durchsicht',
+    untertitel: ort.name + ': Jedes ausgewählte Volk bekommt seinen eigenen Eintrag.',
+    pflicht: ['voelker'],
+    werte: { voelker: zeilen.length === 1 ? [zeilen[0].name] : [] },
+    felder: [
+      feld('voelker', 'Welche Völker hast du geprüft?', 'multi', zeilen.map(z => z.name)),
+      feld('date', 'Datum (leer = heute)', 'date'),
+      ...zeilen.flatMap(({ name, note, foto }) => [
+        { ...feld(note, name + ': eigene Bemerkung', 'area'), nurFuer: name },
+        { ...feld(foto, name + ': Fotos', 'fotos'), nurFuer: name },
+      ]),
+      feld('gemeinsam', 'Gilt für alle ausgewählten', 'titel'),
+      ...ARTEN.durchsicht.felder,
+      feld('note', 'Notiz', 'area'),
+    ],
+    async sichern({ voelker, date, note: fuerAlle, ...werte }, _, gruppen) {
+      const at = Date.now();
+      const angaben = Object.fromEntries(Object.entries(werte).filter(([key]) => !key.startsWith('note-')));
+      for (const { volk, id, name, note, foto } of zeilen) {
+        if (!voelker.includes(name)) {
+          fotosAufraeumen(gruppen[foto]);
+          continue;
+        }
+        await speichern('entries', {
+          id,
+          ...angaben,
+          type: 'durchsicht',
+          volk: volk.id,
+          date: date || isoDatum(),
+          note: [werte[note], fuerAlle].filter(Boolean).join('\n') || undefined,
+          photos: gruppen[foto] || [],
+          at,
+        });
+      }
+    },
+  });
+}
+
 /** Schieber-Kontrolle für alle Völker eines Standorts. Jedes Volk bekommt seinen eigenen Eintrag. */
 export function schieberFormular(ort) {
   const zeilen = aktiveVoelker()
@@ -158,7 +205,7 @@ export function schieberFormular(ort) {
 
   formularOeffnen({
     key: 'schieber-' + ort.id,
-    titel: 'Schieber eintragen',
+    titel: 'Gemülldiagnose',
     untertitel: ort.name + ': Völker ohne Angabe bleiben unverändert.',
     werte: {},
     felder: [
@@ -198,13 +245,22 @@ export function schieberFormular(ort) {
 
 /* Volk */
 
-let volkBestaetigen = 0; // Zeitpunkt des ersten Tippens auf Auflösen oder Löschen
+let volkBestaetigen = 0; // Zeitpunkt des ersten Tippens auf „Endgültig löschen“
 
-const volkAufloesen = volk => async schliessen => {
-  await speichern('colonies', { ...volk, weg: isoDatum() });
-  schliessen();
-  meldung('Volk aufgelöst, der Verlauf bleibt erhalten', () => speichern('colonies', { ...volk, weg: null }));
-};
+/** Fragt nach dem Verbleib. Der Verlauf und die Nummer bleiben erhalten. */
+const volkAufloesenFormular = volk =>
+  formularOeffnen({
+    key: 'ende-' + volk.id,
+    titel: volkName(volk) + ' auflösen',
+    untertitel: 'Der Verlauf bleibt in der Völkerübersicht. Die Nummer wird nicht neu vergeben.',
+    pflicht: ['ende'],
+    werte: { weg: isoDatum() },
+    felder: ENDE_FELDER,
+    async sichern({ ende, weg }) {
+      await speichern('colonies', { ...volkMit(volk.id), ende, weg: weg || isoDatum() });
+      location.hash = 'voelker';
+    },
+  });
 
 const volkEndgueltigLoeschen = volk => async schliessen => {
   for (const eintrag of eintraegeVon(volk.id)) {
@@ -217,13 +273,6 @@ const volkEndgueltigLoeschen = volk => async schliessen => {
   schliessen();
   location.hash = 'voelker';
   meldung('Volk gelöscht');
-};
-
-const freieNummer = () => {
-  const vergeben = aktiveVoelker().map(v => v.nr);
-  let nr = 1;
-  while (vergeben.includes(nr)) nr++;
-  return nr;
 };
 
 /** Andere Völker als [Beschriftung, id], auch aufgelöste. Gleiche Namen bekommen eine Zählnummer. */
@@ -260,19 +309,23 @@ export function volkFormular(alt) {
     mitFotos: true,
     einFoto: 'Bild für die Kachel',
     fotoIds: alt?.photo ? [alt.photo] : [],
-    werte: alt ? { ...fuerEingabe(alt), eltern } : { nr: String(freieNummer()) },
+    werte: alt ? { ...fuerEingabe(alt), eltern } : { nr: String(naechsteNummer()) },
     vorgabe: { wo },
     felder: [
       ersteZeile,
       ...(orte.length ? [feld('wo', 'Standort', 'one', orte)] : []),
       ...weitere,
       ...(verwandte.length ? [elternFeld] : []),
+      ...(alt?.weg ? ENDE_FELDER : []),
     ],
     zusatz: alt?.weg ? '<button type="button" class="sec" data-a="back">Volk wieder aufnehmen</button>' : '',
     pruefen(o) {
       if (o.nr % 1 || o.nr < 1 || o.nr > 999) return 'Die Nummer bitte als ganze Zahl eingeben.';
       if (!alt?.weg && aktiveVoelker().some(v => v.nr === o.nr && v.id !== id)) {
         return `Volk ${o.nr} gibt es schon.`;
+      }
+      if (o.nr !== alt?.nr && daten.colonies.some(v => v.nr === o.nr && v.id !== id)) {
+        return `Volk ${o.nr} gab es schon. Nummern werden nicht neu vergeben, frei ist ${naechsteNummer()}.`;
       }
       return schlupfjahrFehler(o.qjahr);
     },
@@ -283,20 +336,24 @@ export function volkFormular(alt) {
         eltern: namen && verwandte.filter(([name]) => namen.includes(name)).map(([, v]) => v),
         site: daten.sites.find(s => s.name === ort)?.id || null,
         photo: photo || null,
-        weg: alt?.weg || null,
+        weg: alt?.weg ? volk.weg || alt.weg : null,
         at: alt?.at || Date.now(),
       });
       if (!alt) location.hash = 'volk-' + id;
     },
     vorLoeschen(knopf) {
+      if (!alt.weg) {
+        formularWechseln(() => volkAufloesenFormular(alt));
+        return true;
+      }
       if (Date.now() - volkBestaetigen > 5000) {
         volkBestaetigen = Date.now();
-        knopf.textContent = alt.weg ? 'Mit allen Einträgen löschen?' : 'Wirklich auflösen?';
+        knopf.textContent = 'Mit allen Einträgen löschen?';
         return true;
       }
       volkBestaetigen = 0;
     },
-    entfernen: alt?.weg ? volkEndgueltigLoeschen(alt) : volkAufloesen(alt),
+    entfernen: volkEndgueltigLoeschen(alt),
   });
 }
 
@@ -308,7 +365,7 @@ export async function volkWiederAufnehmen() {
     return formularFehler(`Volk ${volk.nr} gibt es schon. Ändere erst die Nummer und speichere.`);
   }
   try {
-    await speichern('colonies', { ...volk, weg: null });
+    await speichern('colonies', { ...volk, weg: null, ende: null });
     formularSchliessen();
     meldung('Volk ist wieder da');
   } catch (fehler) {
@@ -369,25 +426,6 @@ export function standortFormular(alt, gezogen) {
       return true;
     },
     entfernen: einfachLoeschen('sites', alt),
-  });
-}
-
-/** Völker von anderen Standorten an diesen holen. */
-export function volkHolenFormular(ort) {
-  const andere = aktiveVoelker().filter(v => standortVon(v) !== ort.id);
-  formularOeffnen({
-    key: 'hol',
-    titel: 'Volk hierher holen',
-    untertitel: ort.name,
-    pflicht: ['hol'],
-    werte: {},
-    vorgabe: { hol: [] },
-    felder: holFeld('Welche Völker ziehen um?', andere),
-    async sichern(o) {
-      await voelkerHolen(andere, o.hol, ort.id);
-      waehleStandort(ort.id);
-      zeichnenBald();
-    },
   });
 }
 

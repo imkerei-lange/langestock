@@ -6,6 +6,8 @@
  * sw.js liest dieselbe Datenbank, um Fotos auszuliefern.
  */
 
+import { volkUmstellen } from './umstellung.js';
+
 export const SAMMLUNGEN = ['sites', 'colonies', 'entries', 'tasks'];
 
 /** Alle Dokumente im Arbeitsspeicher: k -> {k, d, m} */
@@ -74,7 +76,20 @@ const laden = async () => {
     // Wurde während des Lesens etwas gespeichert, ist der Arbeitsspeicher schon weiter.
     if (zeile.m >= (dokumente.get(zeile.k)?.m || 0)) dokumente.set(zeile.k, zeile);
   }
+  await umstellen();
   SAMMLUNGEN.forEach(melden);
+};
+
+/** Der Zeitstempel steigt nur minimal, damit jede echte Änderung beim Abgleich gewinnt. */
+const umstellen = async () => {
+  const zeilen = [];
+  for (const { k, d, m } of dokumente.values()) {
+    const neu = volkUmstellen(k, d);
+    if (neu) zeilen.push({ k, d: neu, m: m + 0.5 });
+  }
+  if (!zeilen.length) return;
+  await schreiben('docs', zeilen);
+  zeilen.forEach(zeile => dokumente.set(zeile.k, zeile));
 };
 
 export const geladen = laden();

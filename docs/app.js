@@ -13,11 +13,11 @@ import {
 } from './formular.js';
 import {
   aufgabeFormular,
+  durchsichtFormular,
   eintragFormular,
   schieberFormular,
   standortFormular,
   volkFormular,
-  volkHolenFormular,
   volkWiederAufnehmen,
 } from './formulare.js';
 import { fotoBlaettern, fotosZeigen, sichtbaresFoto } from './fotos.js';
@@ -97,7 +97,7 @@ const AKTIONEN = {
   // Formulare öffnen
   news: () => standortFormular(),
   eds: () => standortFormular(standortMit(ui.standort)),
-  hol: () => volkHolenFormular(standortMit(ui.standort)),
+  durchsicht: () => durchsichtFormular(standortMit(ui.standort)),
   schieber: () => schieberFormular(standortMit(ui.standort)),
   newv: () => volkFormular(),
   editv: d => volkFormular(volkMit(d.id)),

@@ -71,7 +71,7 @@ export const ARTEN = {
     pflicht: ['methode', 'milben'],
   },
   schieber: {
-    name: 'Schieber',
+    name: 'Gemülldiagnose',
     felder: [[feld('milben', 'Milben gezählt', 'step'), feld('tage', 'Liegetage', 'step')], ...MESSART, VERMUTUNG],
   },
   behandlung: {
@@ -114,9 +114,17 @@ export const ARTEN = {
   notiz: { name: 'Notiz, Foto', felder: [] },
 };
 
+/** Was aus einem Volk wurde, das es nicht mehr gibt. */
+export const ENDE_UNBEKANNT = 'Unbekannt';
+export const ENDE_FELDER = [
+  feld('ende', 'Was ist passiert?', 'one', ['Gestorben', 'Ausgeflogen', 'Vereinigt', 'Abgegeben', 'Aufgelöst', ENDE_UNBEKANNT]),
+  feld('weg', 'Datum', 'date'),
+];
+
 /** Felder eines Volks. Der Standort kommt im Formular nach der ersten Zeile dazu. */
 export const VOLK_FELDER = [
-  [feld('nr', 'Nummer', 'num'), feld('name', 'Name (optional)', 'text')],
+  [feld('nr', 'Nummer', 'num'), feld('name', 'Spitzname (optional)', 'text')],
+  feld('art', 'Angelegt als (überwinterte Ableger werden von selbst zum Wirtschaftsvolk)', 'one', ['Wirtschaftsvolk', 'Ableger', 'Schwarm']),
   feld('ort', 'Platz am Standort (z. B. links)', 'text'),
   feld('beute', 'Beute', 'list', ['Zander', 'Deutsch Normal', 'Dadant', 'Segeberger', 'Langstroth']),
   feld('seit', 'Bei dir seit', 'date'),

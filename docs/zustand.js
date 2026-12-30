@@ -1,6 +1,6 @@
 /* Was die App gerade weiß: geladene Daten, Stand der Oberfläche und Abfragen darauf */
 
-import { DATUM_UNBEKANNT, NUR_MONAT } from './felder.js';
+import { DATUM_UNBEKANNT, ENDE_UNBEKANNT, NUR_MONAT } from './felder.js';
 import { alsDatum, datumText, isoDatum, merker, vorWann } from './helfer.js';
 
 export const MAX_VOELKER = 10;
@@ -37,11 +37,16 @@ export const waehleStandort = id => {
 /* Völker */
 const nachNummer = (a, b) => a.nr - b.nr;
 export const aktiveVoelker = () => daten.colonies.filter(v => !v.weg).sort(nachNummer);
-export const aufgeloesteVoelker = () => daten.colonies.filter(v => v.weg);
-export const voelkerIm = eintraege =>
-  daten.colonies.filter(v => !v.weg || eintraege.some(e => e.volk === v.id)).sort(nachNummer);
+export const aufgeloesteVoelker = () => daten.colonies.filter(v => v.weg).sort(nachNummer);
 export const volkMit = id => daten.colonies.find(v => v.id === id);
 export const volkName = volk => (volk ? `Volk ${volk.nr}${volk.name ? ' · ' + volk.name : ''}` : 'Alle Völker');
+/** Nummern gelten ein Volk lang und werden nie neu vergeben, auch nicht nach dessen Ende. */
+export const naechsteNummer = () => Math.max(0, ...daten.colonies.map(v => v.nr || 0)) + 1;
+/** „Gestorben 19. Nov. 2026“ */
+export const endeText = volk =>
+  volk.ende === ENDE_UNBEKANNT
+    ? 'Verbleib unbekannt, zuletzt ' + datumText(volk.weg)
+    : `${volk.ende || 'Aufgelöst'} ${datumText(volk.weg)}`;
 /** „Volk 1 · Emma, links“ */
 export const volkMitPlatz = volk => volkName(volk) + (volk.ort ? ', ' + volk.ort : '');
 
@@ -65,6 +70,21 @@ export const eintragDatum = e => {
 export const eintragWann = e => {
   if (e.dateart === DATUM_UNBEKANNT) return 'unbekannt';
   return e.dateart === NUR_MONAT ? monatText(e.date) : vorWann(e.date);
+};
+
+/** Tag, seit dem es ein Volk gibt: eingetragen oder der erste Eintrag mit bekanntem Datum. */
+export const volkBeginn = volk => volk.seit || eintraegeVon(volk.id).filter(tagBekannt).at(-1)?.date;
+
+const WINTER_VORBEI = '-03-01';
+/**
+ * Heutige Art eines Volks. Ein Ableger, der den Winter übersteht, gilt ab 1. März des
+ * Folgejahrs als Wirtschaftsvolk. Gespeichert bleibt `art` = „Ableger“, das ist seine Herkunft.
+ */
+export const artVon = volk => {
+  const beginn = volkBeginn(volk);
+  if (volk.art !== 'Ableger' || !beginn) return volk.art;
+  const ueberwintert = +beginn.slice(0, 4) + 1 + WINTER_VORBEI;
+  return (volk.weg || isoDatum()) >= ueberwintert ? 'Wirtschaftsvolk' : 'Ableger';
 };
 
 export const eintragMit = id => daten.entries.find(e => e.id === id);

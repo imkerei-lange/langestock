@@ -52,10 +52,9 @@ test('Schieber lässt sich für alle Völker eines Standorts zusammen eintragen'
   await p.locator('#dlg input[id^=f-milben]').nth(2).fill('12');
   await save(p);
   assert.equal(await eintraege(p), 2); // die Mitte blieb leer
-  const zeilen = await p.$$eval('.schieber li', L => L.map(e => e.textContent));
-  assert.equal(zeilen.length, 2);
-  assert.match(zeilen[0], /Volk 1 · Links.*viel Gemüll <b>/s);
-  assert.match(zeilen[1], /Volk 3 · Rechts.*4 Milben\/Tag, sauber/s);
+  const zeilen = (await p.$$eval('#main .log li', L => L.map(e => e.textContent))).sort();
+  assert.match(zeilen.find(z => /Volk 1 · Links/.test(z)), /viel Gemüll <b>/);
+  assert.match(zeilen.find(z => /Volk 3 · Rechts/.test(z)), /4 Milben\/Tag.*sauber/s);
   assert.deepEqual(p.fehler, []);
   await p.context().close();
 });
@@ -177,6 +176,13 @@ test('Google Drive gleicht zwei Geräte ab, mit Fotos, Löschungen und ohne Netz
   await b.context().close();
 });
 
+/** Aus dem offenen Volksformular heraus. */
+const aufloesen = async (p, ende) => {
+  await p.click('[data-a=rm]');
+  await p.click('#dlg [data-k=ende] >> text=' + ende);
+  await save(p);
+};
+
 const inhalt = p =>
   p.evaluate(
     () =>
@@ -262,11 +268,9 @@ test('Schieber-Nachtrag ohne Volk: Schätzung, ungenaues Datum, spätere Zuordnu
   await volk(p, 'Lebt');
   await volk(p, 'Tot');
   await p.click('[data-a=editv]');
-  await p.click('[data-a=rm]');
-  await p.click('[data-a=rm]');
-  await p.waitForSelector('#dlg:not([open])', { state: 'attached' });
-  await home(p);
-  await p.click('#home [data-t=schieber]');
+  await aufloesen(p, 'Gestorben');
+  await p.click('nav [data-h=bestand]');
+  await p.click('#main [data-t=schieber]');
   assert.equal(await p.isVisible('#f-milbenbis'), false); // Obergrenze nur bei Schätzungen
   await p.fill('#f-date', '2026-10-01');
   await p.click('#dlg [data-k=dateart] >> text=Nur Monat bekannt');
@@ -297,6 +301,152 @@ test('Schieber-Nachtrag ohne Volk: Schätzung, ungenaues Datum, spätere Zuordnu
   assert.equal(eintrag.volk, docs.find(d => d.name === 'Tot').k.split('/')[1]);
   assert.deepEqual([eintrag.milben, eintrag.milbenbis, eintrag.messart, eintrag.photos.length], [30, 40, 'Geschätzt', 1]);
   assert.equal(eintrag.brutstatus, undefined); // eine Vermutung wird nie zum bestätigten Status
+  assert.deepEqual(p.fehler, []);
+  await p.context().close();
+});
+
+test('Eine Durchsicht für mehrere Völker, je Volk ein eigener Eintrag', async () => {
+  const p = await device();
+  await standort(p, 'Carport');
+  for (const name of ['Links', 'Mitte', 'Rechts']) await volk(p, name);
+  await home(p);
+  assert.equal(await p.locator('.haupt button').count(), 2);
+  await p.click('[data-a=durchsicht]');
+  await p.click('#dlg .pri');
+  assert.match(await p.textContent('#dlg .err'), /Welche Völker/);
+  assert.equal(await p.locator('#dlg textarea[id^=f-note-]:visible').count(), 0);
+  await p.click('#dlg [data-k=voelker] >> text=Links');
+  await p.click('#dlg [data-k=voelker] >> text=Rechts');
+  assert.equal(await p.locator('#dlg textarea[id^=f-note-]:visible').count(), 2);
+  await p.locator('#dlg textarea[id^=f-note-]:visible').nth(1).fill('Königin gesehen');
+  await p.locator('#dlg input[type=file]').nth(2).setInputFiles(FOTO);
+  await p.waitForSelector('.th');
+  await p.click('#dlg [data-k=futter] >> text=Reichlich');
+  await p.fill('#f-note', 'mild, 12 Grad');
+  await save(p);
+  const docs = await inhalt(p);
+  const von = name => docs.filter(d => d.type === 'durchsicht' && d.volk === docs.find(v => v.name === name).k.split('/')[1]);
+  assert.deepEqual(von('Links').map(e => [e.futter, e.note, e.photos.length]), [['Reichlich', 'mild, 12 Grad', 0]]);
+  assert.deepEqual(von('Rechts').map(e => [e.futter, e.note, e.photos.length]), [['Reichlich', 'Königin gesehen\nmild, 12 Grad', 1]]);
+  assert.equal(von('Mitte').length, 0);
+  assert.ok(!Object.keys(von('Rechts')[0]).some(k => /^note-|voelker|gemeinsam/.test(k)));
+  assert.deepEqual(p.fehler, []);
+  await p.context().close();
+});
+
+test('Nummern bleiben fest, die Völkerübersicht zeigt Herkunft und Ende', async () => {
+  const p = await device();
+  await standort(p, 'Carport');
+  await volk(p, '');
+  await volk(p, '');
+  await p.click('[data-a=editv]');
+  await p.click('#dlg [data-k=art] >> text=Schwarm');
+  await p.click('#dlg [data-k=eltern]');
+  await save(p);
+  await p.click('[data-a=editv]');
+  await aufloesen(p, 'Gestorben');
+  await home(p);
+  await p.click('.free:not(.blank) button');
+  assert.equal(await p.inputValue('#f-nr'), '3'); // die 2 ist verbraucht
+  await p.fill('#f-nr', '2');
+  await p.click('#dlg .pri');
+  assert.match(await p.textContent('#dlg .err'), /Volk 2 gab es schon.*frei ist 3/);
+  await p.fill('#f-nr', '3');
+  await save(p);
+  await p.click('nav [data-h=bestand]');
+  await p.waitForSelector('.bestand');
+  const zeilen = await p.$$eval('.bestand li', L => L.map(e => e.textContent));
+  assert.equal(zeilen.length, 3);
+  assert.match(zeilen[0], /Geschwärmt, daraus Volk 2/);
+  assert.match(zeilen[2], /Schwarm.*Gestorben.*Stammt aus Volk 1/s);
+  await p.click('.bestand li:last-child button >> nth=-1');
+  await p.click('[data-a=editv]');
+  await p.click('[data-a=back]');
+  await p.waitForSelector('#dlg:not([open])', { state: 'attached' });
+  const zwei = (await inhalt(p)).find(d => d.nr === 2);
+  assert.deepEqual([zwei.weg, zwei.ende], [null, null]);
+  await p.click('nav [data-h=jahr]');
+  assert.match(await p.textContent('.bilanz'), /Durchsichten0/);
+  assert.deepEqual(p.fehler, []);
+  await p.context().close();
+});
+
+test('Übernommene Völker verlieren den Doppelnamen, neuere Änderungen gewinnen', async () => {
+  const p = await device();
+  const ablegen = zeilen =>
+    p.evaluate(
+      liste =>
+        new Promise(ok => {
+          const anfrage = indexedDB.open('langestock');
+          anfrage.onsuccess = () => {
+            const vorgang = anfrage.result.transaction('docs', 'readwrite');
+            liste.forEach(z => vorgang.objectStore('docs').put(z));
+            vorgang.oncomplete = ok;
+          };
+        }),
+      zeilen,
+    );
+  const v = (nr, d) => ({ k: 'colonies/imkado-x-' + nr, m: 1000, d: { nr, site: 's', weg: null, ...d } });
+  await ablegen([
+    { k: 'sites/s', m: 1000, d: { name: 'Carport' } },
+    v(1, { name: 'Stock 1', note: 'Stocktyp: Wirtschaftsvolk.' }),
+    v(3, { name: 'Stock 3', weg: '2026-11-19', note: 'Gestorben.\nStocktyp: Wirtschaftsvolk.' }),
+    v(4, { name: 'Stock 4', weg: '2026-06-14', note: 'Schwarm vom 26.04.2026 aus Stock 2.' }),
+    v(5, { name: 'Mischableger', note: 'Stocktyp: Ableger.' }),
+    v(6, { name: 'Stock 9', note: 'Stocktyp: Ableger.' }),
+    { k: 'colonies/eigen', m: 1000, d: { nr: 7, name: 'Stock 7', site: 's' } },
+  ]);
+  await p.reload();
+  await p.waitForSelector('.cell');
+  const zeilen = await p.evaluate(
+    () =>
+      new Promise(ok => {
+        const anfrage = indexedDB.open('langestock');
+        anfrage.onsuccess = () => {
+          const alle = anfrage.result.transaction('docs').objectStore('docs').getAll();
+          alle.onsuccess = () => ok(alle.result);
+        };
+      }),
+  );
+  const kurz = zeilen.filter(z => z.d.nr).sort((a, b) => a.d.nr - b.d.nr).map(({ d, m }) => [d.nr, d.name, d.art, d.ende, m]);
+  assert.deepEqual(kurz, [
+    [1, null, 'Wirtschaftsvolk', undefined, 1000.5],
+    [3, null, 'Wirtschaftsvolk', 'Gestorben', 1000.5],
+    [4, null, 'Schwarm', 'Unbekannt', 1000.5],
+    [5, null, 'Ableger', undefined, 1000.5],
+    [6, 'Stock 9', 'Ableger', undefined, 1000.5],
+    [7, 'Stock 7', undefined, undefined, 1000], // selbst angelegt, bleibt
+  ]);
+  assert.match(zeilen.find(z => z.d.nr === 4).d.note, /aus Volk 2/);
+  assert.deepEqual(p.fehler, []);
+  await p.context().close();
+});
+
+test('Nummern bleiben, ein überwinterter Ableger wird zum Wirtschaftsvolk', async () => {
+  const p = await device();
+  await standort(p, 'Carport');
+  for (let i = 0; i < 2; i++) {
+    await volk(p, '');
+    await p.click('[data-a=editv]');
+    await p.click('#dlg [data-k=art] >> text=Ableger');
+    await p.fill('#f-seit', '2026-05-16');
+    await save(p);
+  }
+  await p.click('[data-a=editv]');
+  await p.click('[data-a=rm]');
+  await p.click('#dlg [data-k=ende] >> text=Gestorben');
+  await p.fill('#f-weg', '2027-01-20'); // im Winter gestorben
+  await save(p);
+  const am = async tag => {
+    await p.clock.setFixedTime(new Date(tag + 'T12:00:00'));
+    await p.goto(URL_ + '#bestand');
+    await p.reload();
+    await p.waitForSelector('.bestand');
+    return p.$$eval('.bestand li', L => L.map(e => [e.querySelector('b').textContent, /2026 als Ableger gestartet/.test(e.textContent)]));
+  };
+  assert.deepEqual(await am('2027-02-28'), [['Ableger', false], ['Ableger', false]]);
+  assert.deepEqual(await am('2027-03-01'), [['Wirtschaftsvolk', true], ['Ableger', false]]);
+  assert.equal((await inhalt(p)).find(d => d.nr === 1).art, 'Ableger'); // die Herkunft bleibt gespeichert
   assert.deepEqual(p.fehler, []);
   await p.context().close();
 });

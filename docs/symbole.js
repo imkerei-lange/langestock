@@ -3,6 +3,7 @@
 const PFADE = {
   hive: '<path d="M12 2 21 7v10l-9 5-9-5V7z"/>',
   tasks: '<path d="M4 6l2 2 3-4M4 16l2 2 3-4M13 6h7M13 17h7"/>',
+  liste: '<path d="M4 4l2.600 1.500v3L4 10 1.400 8.500v-3zM4 14l2.600 1.500v3L4 20l-2.600-1.500v-3zM11 7h11M11 17h11"/>',
   year: '<path d="M5 20V11M12 20V4M19 20v-6"/>',
   durchsicht: '<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/>',
   varroa: '<ellipse cx="12" cy="13" rx="7" ry="5"/><path d="M6 9 4 6M10 8 9 4M14 8l1-4M18 9l2-3M8 18l-2 3M16 18l2 3"/>',

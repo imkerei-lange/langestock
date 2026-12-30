@@ -10,6 +10,7 @@ import { symbol } from './symbole.js';
 import {
   MAX_VOELKER,
   aktiveVoelker,
+  artVon,
   aufgeloesteVoelker,
   daten,
   eintraegeOhneVolk,
@@ -17,6 +18,7 @@ import {
   eintragDatum,
   eintragVolkName,
   eintragWann,
+  endeText,
   faelligeAufgaben,
   offeneAufgaben,
   standortName,
@@ -25,9 +27,8 @@ import {
   summe,
   tagBekannt,
   ui,
-  voelkerIm,
+  volkBeginn,
   volkMit,
-  volkMitPlatz,
   volkName,
 } from './zustand.js';
 
@@ -181,7 +182,7 @@ const aufgabenlisteHTML = (aufgaben, mitVolk = true) =>
 const kachelHTML = (volk, offenesVolk) => {
   const durchsicht = eintraegeVon(volk.id).find(e => e.type === 'durchsicht');
   const faellig = faelligeAufgaben(volk.id).length;
-  const untertitel = volk.name || volk.ort;
+  const untertitel = volk.name || artVon(volk) || volk.ort;
   const bild = volk.photo
     ? `<span class="ph"><img alt="" draggable="false" src="${fotoAdresse(volk.photo)}"></span>`
     : '';
@@ -213,17 +214,6 @@ const standortKnopfHTML = (ort, voelker) => {
   return `<button data-a="site" data-s="${esc(ort.id)}" aria-pressed="${ort.id === ui.standort}">${esc(ort.name)} <i>${hier.length}</i>${faellig ? `<b>${faellig}</b>` : ''}</button>`;
 };
 
-/** Letzte Schieber-Kontrolle aller Völker an einem Standort, untereinander. */
-const schieberHTML = voelker => {
-  const zeilen = voelker.map(volk => {
-    const letzte = eintraegeVon(volk.id).find(e => e.type === 'schieber');
-    if (!letzte) return '';
-    const text = [istZaehlung(letzte) ? milbenText(letzte) : '', letzte.note].filter(Boolean).join(', ');
-    return `<li><p><strong>${esc(volkMitPlatz(volk))}</strong> <span class="mute small">${eintragWann(letzte)}</span></p><p>${esc(text)}</p></li>`;
-  });
-  return zeilen.some(Boolean) ? `<h3>Schieber zuletzt</h3><ul class="schieber">${zeilen.join('')}</ul>` : '';
-};
-
 /** Eine Zeile zum Stand am Standort: Anzahl, letzte Durchsicht, fällige Aufgaben. */
 const standortStandHTML = voelker => {
   if (!voelker.length) return '';
@@ -244,6 +234,12 @@ const ERSTER_STANDORT = `<section>
     <button class="pri" data-a="news">Ersten Standort anlegen</button>
   </section>`;
 
+/** Die zwei Wege, auf denen fast alles eingetragen wird. */
+const HAUPTFELDER = `<div class="haupt">
+    <button data-a="durchsicht">${symbol('durchsicht')}Durchsicht</button>
+    <button data-a="schieber">${symbol('schieber')}Gemülldiagnose</button>
+  </div>`;
+
 const standortHTML = (orte, voelker, offenesVolk) => {
   const ort = orte.find(o => o.id === ui.standort);
   const hier = voelker.filter(v => standortVon(v) === ui.standort);
@@ -260,12 +256,8 @@ const standortHTML = (orte, voelker, offenesVolk) => {
     ${echterStandort ? '' : '<p class="empty">Diese Völker gehören noch zu keinem Standort. Tippe auf „+ Standort“, dann kannst du sie gleich übernehmen.</p>'}
     ${wabeHTML(kacheln)}
     ${hier.length && daten.sites.length > 1 ? '<p class="mute small tipp">Kachel gedrückt halten und oben auf einen Standort ziehen, um das Volk zu verschieben.</p>' : ''}
-    <div class="reihe">
-      ${echterStandort && hier.length ? `<button class="pri" data-a="schieber">${symbol('schieber')}Schieber eintragen</button>` : ''}
-      ${echterStandort && voelker.length > hier.length ? '<button class="sec" data-a="hol">Volk hierher holen</button>' : ''}
-      ${echterStandort && hier.length ? '<button class="sec" data-a="add" data-t="schieber">Schieberfoto nachtragen</button>' : ''}
-    </div>
-    ${schieberHTML(hier)}
+    ${echterStandort && hier.length ? HAUPTFELDER : ''}
+    ${echterStandort && !hier.length && voelker.length ? '<p class="empty">Hier steht gerade kein Volk. Ziehe eine Kachel auf diesen Standort oder hole Völker über „Bearbeiten“.</p>' : ''}
   </section>`;
 };
 
@@ -275,15 +267,7 @@ export function uebersichtHTML(offenesVolk) {
   if (voelker.some(v => !standortVon(v))) orte.push({ id: '', name: 'Ohne Standort' });
   if (!orte.some(o => o.id === ui.standort)) ui.standort = orte[0]?.id ?? null;
 
-  const ohneVolk = eintraegeOhneVolk().length;
-  const naechste = offeneAufgaben().slice(0, 4);
-  const aufgeloeste = aufgeloesteVoelker().map(
-    v => `<button data-a="go" data-h="volk-${esc(v.id)}">${esc(volkName(v))}</button>`,
-  );
   return `${orte.length ? standortHTML(orte, voelker, offenesVolk) : ERSTER_STANDORT}
-    ${ohneVolk ? `<div class="back"><p>${ohneVolk === 1 ? '1 Eintrag' : ohneVolk + ' Einträge'} noch ohne Volk</p><button class="pri" data-a="go" data-h="offen">Zuordnen</button></div>` : ''}
-    ${naechste.length ? `<section ${ABSTAND}><h2>Als Nächstes</h2>${aufgabenlisteHTML(naechste)}</section>` : ''}
-    ${aufgeloeste.length ? `<section ${ABSTAND}><h2>Aufgelöste Völker</h2><div class="chips">${aufgeloeste.join('')}</div></section>` : ''}
     ${driveHinweisHTML()}
     ${sicherungHinweisHTML()}`;
 }
@@ -297,9 +281,11 @@ export function ohneVolkHTML() {
     ${verlaufHTML(offene, true)}</section>`;
 }
 
+const LETZTE = 4;
+
 /** Rechte Seite der Übersicht am PC, auf dem iPhone unter den Kacheln. */
 export function letzteEintraegeHTML() {
-  const eintraege = eintraegeVon().slice(0, 15);
+  const eintraege = eintraegeVon().slice(0, LETZTE);
   if (eintraege.length) return `<section><h2>Letzte Einträge</h2>${verlaufHTML(eintraege, true)}</section>`;
   if (aktiveVoelker().length && daten.sites.length) {
     return `<section><p class="empty">Tippe auf ein Volk, um den ersten Eintrag zu machen.</p></section>`;
@@ -342,11 +328,12 @@ const steckbriefHTML = (volk, eintraege) => {
   const durchsicht = eintraege.find(e => e.type === 'durchsicht');
   const varroa = eintraege.find(istZaehlung);
   const angaben = [
+    artVon(volk),
     standortName(volk.site),
     volk.ort,
     volk.beute,
     volk.seit ? 'seit ' + datumText(volk.seit) : '',
-    volk.weg ? 'aufgelöst am ' + datumText(volk.weg) : '',
+    volk.weg ? endeText(volk) : '',
   ];
   return `<div class="volk">
     <div class="head">
@@ -432,47 +419,95 @@ const futterText = eintraege =>
 
 const anzahl = (eintraege, art) => eintraege.filter(e => e.type === art).length;
 
-const volkImJahrHTML = (volk, eintraege, meisteErnte) => {
-  const eigene = eintraege.filter(e => e.volk === volk.id);
-  const ernte = summe(eigene, 'ernte', 'kg');
-  const varroa = eigene.find(istZaehlung);
-  return `<li>
-    <div class="row"><h3>${esc(volkName(volk))}</h3><b>${zahlText(ernte)} kg</b></div>
-    <div class="bar"><i style="width:${(ernte / meisteErnte) * 100}%"></i></div>
-    <p class="small mute">Futter ${futterText(eigene)}, Durchsichten ${anzahl(eigene, 'durchsicht')}, Behandlungen ${anzahl(eigene, 'behandlung')}${varroa ? ', zuletzt ' + esc(milbenText(varroa)) : ''}</p>
-  </li>`;
+/** Tage statt Einträge: Wer drei Völker an einem Tag prüft, war einmal draußen. */
+const anTagen = eintraege => {
+  const tage = new Set(eintraege.filter(tagBekannt).map(e => e.date)).size;
+  return tage ? `an ${tage} ${tage === 1 ? 'Tag' : 'Tagen'}` : '';
 };
 
+const volksnummern = voelker => voelker.map(v => 'Volk ' + v.nr).join(', ');
+
+/** Grobe Übersicht über ein Jahr, alle Völker zusammen. */
 export function jahrHTML() {
   const mitEintraegen = daten.entries.map(e => +String(e.date).slice(0, 4));
   const jahre = [...new Set([new Date().getFullYear(), ...mitEintraegen])].filter(Boolean).sort((a, b) => b - a);
   if (!jahre.includes(ui.jahr)) ui.jahr = jahre[0];
 
   const eintraege = eintraegeVon().filter(e => +String(e.date).slice(0, 4) === ui.jahr);
-  const voelker = voelkerIm(eintraege);
-  const ernteVon = v => summe(eintraege.filter(e => e.volk === v.id), 'ernte', 'kg');
-  const meisteErnte = Math.max(1, ...voelker.map(ernteVon));
-
+  const von = art => eintraege.filter(e => e.type === art);
+  const mittel = [...new Set(von('behandlung').map(e => e.mittel))].join(', ');
+  const verloren = aufgeloesteVoelker().filter(v => +v.weg.slice(0, 4) === ui.jahr);
+  const zeilen = [
+    ['Durchsichten', von('durchsicht').length, anTagen(von('durchsicht'))],
+    ['Gemülldiagnosen', von('schieber').length, anTagen(von('schieber'))],
+    ['Behandlungen', von('behandlung').length, mittel],
+    ['Futter', futterText(eintraege), anTagen(von('fuetterung'))],
+    ['Nicht mehr da', verloren.length, volksnummern(verloren)],
+  ];
   const jahreswahl = jahre.map(
     j => `<button data-a="year" data-y="${j}" aria-pressed="${j === ui.jahr}">${j}</button>`,
   );
-  const liste = voelker.length
-    ? `<ul class="yr">${voelker.map(v => volkImJahrHTML(v, eintraege, meisteErnte)).join('')}</ul>`
-    : '<p class="empty">Sobald du Völker und Einträge hast, siehst du hier Ernte, Futter und Behandlungen pro Volk.</p>';
   const tabellen = `<section ${ABSTAND}><h2>Tabellen für Excel</h2><div class="chips"><button data-a="csv">Alle Einträge ${ui.jahr}</button><button data-a="csvb">Behandlungen ${ui.jahr}</button></div></section>`;
 
   return `<section>
-      <div class="head"><h2>Jahr ${ui.jahr}</h2><div class="chips">${jahre.length > 1 ? jahreswahl.join('') : ''}</div></div>
-      <div class="sum">
-        <div><b>${zahlText(summe(eintraege, 'ernte', 'kg'))} kg</b>Honig</div>
-        <div><b>${futterText(eintraege)}</b>Futter</div>
-        <div><b>${anzahl(eintraege, 'durchsicht')}</b>Durchsichten</div>
-        <div><b>${anzahl(eintraege, 'behandlung')}</b>Behandlungen</div>
-      </div>
-      ${liste}
+      <h2>Jahr</h2>
+      <div class="chips" role="group" aria-label="Jahr wählen">${jahreswahl.join('')}</div>
+      <p class="honig"><b>${zahlText(summe(eintraege, 'ernte', 'kg'))} kg</b>Honig ${ui.jahr}</p>
+      <dl class="bilanz">${zeilen.map(([name, wert, zusatz]) => `<div><dt>${name}${zusatz ? `<small>${esc(zusatz)}</small>` : ''}</dt><dd>${wert}</dd></div>`).join('')}</dl>
     </section>
-    ${sicherungHinweisHTML()}
     ${daten.entries.length ? tabellen : ''}`;
+}
+
+/* Völkerübersicht: alle Völker, die es je gab */
+
+const aufzaehlung = voelker =>
+  voelker.length > 1
+    ? `Volk ${voelker.slice(0, -1).map(v => v.nr).join(', ')} und ${voelker.at(-1).nr}`
+    : 'Volk ' + voelker[0].nr;
+
+/** Woher ein Volk kommt und was daraus wurde, in kurzen Zeilen. */
+const lebenslauf = volk => {
+  const eltern = (volk.eltern || []).map(volkMit).filter(Boolean);
+  const kinder = daten.colonies.filter(v => v.eltern?.includes(volk.id));
+  const schwaerme = kinder.filter(v => v.art === 'Schwarm');
+  const ableger = kinder.filter(v => v.art !== 'Schwarm');
+  const beginn = volkBeginn(volk);
+  let seit = '';
+  if (volk.seit) seit = 'Seit ' + datumText(volk.seit);
+  else if (beginn) seit = 'Erster Eintrag ' + datumText(beginn);
+  return [
+    artVon(volk) !== volk.art && `${beginn.slice(0, 4)} als Ableger gestartet`,
+    eltern.length && 'Stammt aus ' + aufzaehlung(eltern),
+    seit,
+    volk.qjahr && 'Königin ' + volk.qjahr,
+    schwaerme.length && 'Geschwärmt, daraus ' + aufzaehlung(schwaerme),
+    ableger.length && 'Ableger daraus: ' + aufzaehlung(ableger),
+  ].filter(Boolean);
+};
+
+const bestandZeileHTML = volk => {
+  const stand = volk.weg ? endeText(volk) : standortName(volk.site) || 'Ohne Standort';
+  return `<li><button data-a="go" data-h="volk-${esc(volk.id)}" aria-label="${esc(volkName(volk))} öffnen">
+    <i class="nr ${volk.weg ? 'weg' : ''}">${esc(volk.nr)}</i>
+    <span><b>${esc([artVon(volk) || 'Volk', volk.name].filter(Boolean).join(' · '))}</b><em class="${volk.weg ? 'ende' : ''}">${esc(stand)}</em>${lebenslauf(volk).map(zeile => `<small>${esc(zeile)}</small>`).join('')}</span>
+  </button></li>`;
+};
+
+export function bestandHTML() {
+  const da = aktiveVoelker();
+  const weg = aufgeloesteVoelker();
+  const ohneVolk = eintraegeOhneVolk().length;
+  const liste = voelker => `<ul class="bestand">${voelker.map(bestandZeileHTML).join('')}</ul>`;
+  return `<section>
+      <h2>Völkerübersicht</h2>
+      <p class="mute">${da.length + weg.length} Völker bisher, davon ${da.length} aktuell.</p>
+      ${da.length ? liste(da) : '<p class="empty">Gerade hast du kein Volk. Auf der Startseite legst du eins an.</p>'}
+    </section>
+    ${weg.length ? `<section ${ABSTAND}><h2>Nicht mehr da</h2>${liste(weg)}</section>` : ''}
+    <section ${ABSTAND}><h2>Nachträge</h2>
+      ${ohneVolk ? `<div class="head"><p>${ohneVolk === 1 ? '1 Eintrag' : ohneVolk + ' Einträge'} noch ohne Volk</p><button class="pri" data-a="go" data-h="offen">Zuordnen</button></div>` : ''}
+      <div class="reihe"><button class="sec" data-a="add" data-t="schieber">Schieberfoto nachtragen</button></div>
+    </section>`;
 }
 
 /* Aufgaben */
